@@ -55,8 +55,20 @@ Native (noarch) packages for every major distro family:
 | Any distro (portable) | AppImage | download `metascrub-*.AppImage` |
 | Any Linux (no root) | portable | `./install.sh` (installs to `~/.local`) |
 
-Build them locally with `make deb`, `make rpm`, `make flatpak`, `make appimage`,
-or `make icons` (see `Makefile`).
+### Windows / macOS
+
+Self-contained GUI installers and standalone CLI binaries (no Python required):
+
+| Platform | Installer | CLI |
+|---|---|---|
+| Windows (x64) | `metascrub-setup-windows.exe` (Inno Setup) | `metascrub-cli-windows.zip` |
+| macOS (Apple Silicon / Intel) | `metascrub-gui-macos.dmg` | `metascrub-cli-macos.tar.gz` |
+
+Built by the same CI `release.yml` that produces the Linux `.deb`/`.rpm` on
+every `v*` tag.
+
+Build the Linux packages locally with `make deb`, `make rpm`, `make flatpak`,
+`make appimage`, or `make icons` (see `Makefile`).
 
 ## Uninstall
 

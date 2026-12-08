@@ -4,23 +4,122 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
-  release:
-    runs-on: ubuntu-latest
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform: linux
+          - os: windows-latest
+            platform: windows
+          - os: macos-latest
+            platform: macos
+
+    runs-on: ${{ matrix.os }}
+
     steps:
       - uses: actions/checkout@v4
 
-      - name: Generate icon assets
-        run: |
-          python3 -m pip install --quiet cairosvg
-          python3 scripts/make_icons.py
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
 
-      - name: Build .deb (Debian/Ubuntu)
-        run: bash scripts/build-deb.sh
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install . pyinstaller
+
+      - name: Build CLI binary
+        run: |
+          pyinstaller --onefile --name metascrub-cli packaging/cli_main.py
+
+      - name: Build GUI app
+        run: |
+          pyinstaller --onefile --windowed --name metascrub-gui packaging/gui_main.py
+
+      # ---------------- Linux: .deb + CLI tarball ------------------------
+      - name: Package .deb (linux)
+        if: matrix.platform == 'linux'
+        run: |
+          bash scripts/build-deb.sh
+
+      - name: Package CLI tarball (linux)
+        if: matrix.platform == 'linux'
+        run: |
+          cd dist
+          tar czf ../metascrub-cli-linux.tar.gz metascrub-cli
+
+      # ---------------- macOS: .dmg + CLI tarball -----------------------
+      - name: Package .dmg (macos)
+        if: matrix.platform == 'macos'
+        run: |
+          DIST_DIR=dist bash packaging/make_dmg.sh
+
+      - name: Package CLI tarball (macos)
+        if: matrix.platform == 'macos'
+        run: |
+          cd dist
+          tar czf ../metascrub-cli-macos.tar.gz metascrub-cli
+
+      # ---------------- Windows: Inno Setup .exe + CLI zip --------------
+      - name: Install Inno Setup (windows)
+        if: matrix.platform == 'windows'
+        run: choco install innosetup -y --no-progress
+
+      - name: Build installer (windows)
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: |
+          $ver = ${env:GITHUB_REF_NAME}.TrimStart('v')
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DAppVersion=$ver packaging\metascrub.iss
+
+      - name: Package CLI zip (windows)
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: Compress-Archive dist/metascrub-cli.exe metascrub-cli-windows.zip
+
+      # Stage everything into one flat dir so upload-artifact/gh-release
+      # globs can find files without nested dist/ + build/ structure.
+      - name: Stage release files (linux)
+        if: matrix.platform == 'linux'
+        run: |
+          mkdir -p artifacts
+          mv build/deb/metascrub_*_all.deb artifacts/
+          mv metascrub-cli-linux.tar.gz artifacts/
+
+      - name: Stage release files (macos)
+        if: matrix.platform == 'macos'
+        run: |
+          mkdir -p artifacts
+          mv dist/metascrub-gui-macos.dmg artifacts/
+          mv metascrub-cli-macos.tar.gz artifacts/
+
+      - name: Stage release files (windows)
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force artifacts | Out-Null
+          Move-Item dist/metascrub-setup-windows.exe artifacts/
+          Move-Item metascrub-cli-windows.zip artifacts/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: metascrub-${{ matrix.platform }}
+          path: artifacts/*
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
 
       - name: Build .rpm (Fedora/RHEL/openSUSE)
         run: |
@@ -28,22 +127,19 @@ jobs:
           sudo apt-get install -y -qq rpm
           bash scripts/build-rpm.sh
 
-      - name: Check if release already exists
-        id: existing
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-          fi
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: metascrub-*
+          merge-multiple: true
 
-      - name: Create GitHub release and upload assets
-        if: steps.existing.outputs.exists == 'false'
-        uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v2
         with:
           files: |
-            build/deb/metascrub_*.deb
+            metascrub-setup-windows.exe
+            metascrub-cli-windows.zip
+            metascrub-gui-macos.dmg
+            metascrub-cli-macos.tar.gz
+            metascrub_*_all.deb
+            metascrub-cli-linux.tar.gz
             build/rpm/RPMS/noarch/metascrub-*.rpm
           generate_release_notes: true
