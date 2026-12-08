@@ -58,6 +58,21 @@ Native (noarch) packages for every major distro family:
 Build them locally with `make deb`, `make rpm`, `make flatpak`, `make appimage`,
 or `make icons` (see `Makefile`).
 
+## Uninstall
+
+| Format | Uninstall |
+| --- | --- |
+| pip / pipx | `pip uninstall metascrub` / `pipx uninstall metascrub` |
+| Debian / Ubuntu / Mint (`.deb`) | `sudo apt remove metascrub` (or `sudo dpkg -r metascrub`) |
+| Fedora / RHEL (`.rpm`) | `sudo dnf remove metascrub` |
+| openSUSE (`.rpm`) | `sudo zypper remove metascrub` |
+| Arch / Manjaro (PKGBUILD) | `sudo pacman -R metascrub` |
+| NixOS / Nix (flake) | `nix profile remove metascrub` (list entries with `nix profile list`) |
+| Flatpak | `flatpak uninstall com.vanguardarts.Metascrub` |
+| AppImage | delete the `.AppImage` file |
+| Portable (`./install.sh`) | `./uninstall.sh` |
+
+
 ## CLI
 
 ```bash
