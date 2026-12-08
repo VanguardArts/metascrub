@@ -69,5 +69,5 @@ done
 %{_datadir}/icons/hicolor/512x512/apps/metascrub.png
 
 %changelog
-* Tue Nov 25 2026 Vanguard Arts SRL <https://vanguardarts.vip/> - 0.1.0-1
+* Wed Nov 25 2026 Vanguard Arts SRL <https://vanguardarts.vip/> - 0.1.0-1
 - Initial release.
