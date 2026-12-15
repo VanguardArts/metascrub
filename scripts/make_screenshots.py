@@ -52,14 +52,11 @@ def make_mp3(path: Path) -> Path:
 
 
 def make_pdf(path: Path) -> Path:
-    info = (b"<< /Type /Info /Author (Jane Doe) /Creator (FooBar 1.0) "
-            b"/CreationDate (D:20260101000000Z) >>")
-    body = (b"%PDF-1.4\n"
-            b"1 0 obj\n" + info + b"\nendobj\n"
-            b"2 0 obj\n<< /Type /Catalog /Pages 3 0 R >>\nendobj\n"
-            b"3 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n")
-    xref = b"xref\n0 4\n0000000000 65535 f \ntrailer\n<< /Info 1 0 R /Root 2 0 R /Size 4 >>\n"
-    path.write_bytes(body + xref)
+    from pypdf import PdfWriter
+    writer = PdfWriter()
+    writer.add_blank_page(595, 842)
+    writer.add_metadata({"/Author": "Jane Doe", "/Creator": "FooBar 1.0"})
+    writer.write(path)
     return path
 
 
@@ -86,6 +83,11 @@ def _grab(window: MainWindow, path: Path) -> None:
     window.grab().save(str(path))
 
 
+def _wait(tab) -> None:
+    while tab.busy():
+        QApplication.processEvents()
+
+
 def main() -> int:
     app = QApplication(sys.argv)
     app.setStyle("Fusion")
@@ -102,15 +104,17 @@ def main() -> int:
 
         # --- Inspect view: unified findings across image/audio/document ---
         inspect_tab = win.inspect_tab
-        inspect_tab.path_edit.setText(str(root))
-        inspect_tab._scan()
+        inspect_tab.paths.add([root])
+        inspect_tab.scan()
+        _wait(inspect_tab)
         win.tabs.setCurrentIndex(0)
         _grab(win, SCREENSHOTS / "screenshot-inspect.png")
 
         # --- Compare view: before/after for a single image -----------------
         compare_tab = win.compare_tab
         compare_tab.path_edit.setText(str(root / "photo.png"))
-        compare_tab._run()
+        compare_tab.compare()
+        _wait(compare_tab)
         win.tabs.setCurrentIndex(2)
         _grab(win, SCREENSHOTS / "screenshot-compare.png")
 

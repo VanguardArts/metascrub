@@ -28,6 +28,7 @@ mkdir -p \
 
 # vendor the Python package
 cp -r "$ROOT/src/metascrub" "$STAGE/usr/lib/$PKG/metascrub"
+find "$STAGE" -name __pycache__ -type d -prune -exec rm -rf {} +
 cp "$ROOT/packaging/cli_main.py" "$ROOT/packaging/gui_main.py" "$STAGE/usr/lib/$PKG/"
 
 # launcher scripts

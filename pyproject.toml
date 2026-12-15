@@ -12,19 +12,18 @@ authors = [{ name = "Vanguard Arts SRL" }]
 requires-python = ">=3.9"
 keywords = ["metadata", "sanitization", "exif", "id3", "c2pa", "pdf", "provenance", "privacy", "gui"]
 dependencies = [
-    "Pillow>=9.0",
+    "Pillow>=10.0",
     "mutagen>=1.45",
-    "pypdf>=3.0",
-    "PySide6>=6.6",
+    "pypdf>=5.0",
 ]
 
 [project.optional-dependencies]
-yaml = ["PyYAML>=6.0"]
-dev = ["pytest>=7", "PyYAML>=6.0"]
+gui = ["PySide6>=6.6"]
+dev = ["pytest>=8.2", "pillow-heif", "python-docx", "openpyxl", "python-pptx"]
 
 [project.scripts]
 metascrub = "metascrub.cli:main"
-metascrub-gui = "metascrub.gui.app:main"
+metascrub-gui = "metascrub.gui:main"
 
 [project.urls]
 Homepage = "https://vanguardarts.vip/"
@@ -32,9 +31,6 @@ Support = "https://vanguardarts.vip/contact"
 
 [tool.setuptools.packages.find]
 where = ["src"]
-
-[tool.setuptools.package-data]
-metascrub = ["gui/assets/*.svg"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

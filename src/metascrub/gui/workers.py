@@ -1,41 +1,31 @@
-"""Background workers so the GUI never blocks the event loop."""
+"""Background job so the GUI never blocks the event loop."""
 from __future__ import annotations
 
-from PySide6.QtCore import QObject, QThread, Signal, Slot
+import threading
 
-from ..core import service
+from PySide6.QtCore import QThread, Signal
 
 
-class Worker(QObject):
-    """Runs a single callable on a thread and reports progress/results."""
+class Job(QThread):
+    """Runs ``fn(progress, cancel)`` on a thread and emits its return value."""
 
     progressed = Signal(int, int, object)   # done, total, FileReport
-    finished = Signal(object)                # list[FileReport]
-    error = Signal(str)
+    succeeded = Signal(object)
+    failed = Signal(str)
 
-    def __init__(self, fn, files, **kw):
-        super().__init__()
+    def __init__(self, fn, parent=None):
+        super().__init__(parent)
         self._fn = fn
-        self._files = files
-        self._kw = kw
-        self._thread = None
+        self._cancel = threading.Event()
 
     def run(self):
         try:
-            results = service._run(
-                self._files, lambda f: self._fn(f, **self._kw),
-                self._kw.get("workers"), self._on_progress)
-        except Exception as exc:  # pragma: no cover
-            self.error.emit(str(exc))
+            result = self._fn(self.progressed.emit, self._cancel)
+        except Exception as exc:
+            self.failed.emit(str(exc) or type(exc).__name__)
             return
-        self.finished.emit(results)
+        self.succeeded.emit(result)
 
-    def _on_progress(self, done, total, res):
-        self.progressed.emit(done, total, res)
-
-    def start(self):
-        self._thread = QThread()
-        self.moveToThread(self._thread)
-        self._thread.started.connect(self.run)
-        self._thread.start()
-        return self._thread
+    def cancel(self):
+        """Stop after the files already in progress; none is left half-written."""
+        self._cancel.set()

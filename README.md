@@ -1,18 +1,22 @@
 # Metascrub
 
-A unified GUI (and CLI) for inspecting and removing identifying metadata from
-images, audio, and documents — combining the capabilities of
-**[Audio Scrub](https://github.com/VanguardArts/audio-scrub)** (audio ID3/RIFF
-hygiene) and **[Image Scrub](https://github.com/VanguardArts/image-scrub)**
-(image C2PA/EXIF/XMP/IPTC + pixel transform ladder) with a **document metadata**
-engine.
+Find and remove the identifying metadata hidden in your photos, videos, audio
+and documents: GPS positions, device serial numbers, author names, edit history,
+download URLs, account ids, embedded previews. Everything runs locally; nothing
+is uploaded.
 
-- **Inspect** EXIF, ID3, PDF and document metadata.
-- **Batch-remove** identifying information (generator comments, origin URLs,
-  C2PA manifests, encoder fingerprints, author/creator fields, company, …).
-- **Detect hidden metadata** and embedded thumbnails / preview images.
-- **Compare** files before and after sanitization.
-- **Batch processing** and **folder monitoring**.
+- **Verified, not assumed.** Each file is cleaned as a private copy, re-scanned,
+  and only then swapped in. If anything is left, or the file is damaged, the
+  original stays untouched and you get an error.
+- **Lossless by default.** Pixels, audio and video streams are never re-encoded
+  at level 0. Colour profiles, rotation, animation and text encoding survive.
+- **Looks inside.** Photos embedded in PDF, Office, OpenDocument, EPUB, RTF, HTML
+  and SVG files are scrubbed too.
+- **Scriptable.** Dry run by default, JSON output, and exit codes for CI.
+
+It combines **[Audio Scrub](https://github.com/VanguardArts/audio-scrub)** and
+**[Image Scrub](https://github.com/VanguardArts/image-scrub)** with document and
+video engines.
 
 ## Screenshots
 
@@ -21,24 +25,42 @@ engine.
   <img src="docs/screenshot-compare.png" alt="Metascrub Compare view" width="49%">
 </p>
 
-## What it detects / removes
+## What it removes
 
-| Domain | Formats | Detects | Removes |
+| Domain | Formats | Removed | Kept |
 |---|---|---|---|
-| Images | PNG, JPEG, WebP, TIFF, BMP | C2PA (`caBX`/APP11), EXIF, XMP, IPTC, text chunks, tIME, SynthID/byte signatures | chunk/marker surgery (lossless) + pixel transform ladder (levels 0–3) |
-| Audio | MP3 (ID3v2.4), WAV (RIFF) | comments, lyrics, origin URLs, C2PA (`GEOB`/`C2PA` chunk), encoder fingerprints, private/watermark frames, cover art | byte-safe frame/chunk removal + uniform credits |
-| Documents | PDF, DOCX/XLSX/PPTX, ODT/ODS/ODP, EPUB, HTML, RTF, SVG | `/Info` keys, XMP streams, thumbnails, OOXML `core.xml`/`app.xml`, ODF `meta.xml`, OPF Dublin Core, HTML meta tags, RTF `\info`, SVG `dc:*` | in-place member/xml/text editing, content preserved |
+| Images | JPEG, PNG/APNG, WebP, GIF, TIFF, BMP, HEIC/HEIF, AVIF | EXIF (GPS, serials, dates, thumbnail), XMP, IPTC, C2PA, comments, AI prompts, data appended after the image (motion-photo video) | pixels, colour profile, rotation, animation, all TIFF pages |
+| Video | MP4, M4V, MOV, 3GP | GPS, device make/model, dates, titles, C2PA/XMP, encoder names, telemetry tracks (GoPro/iPhone) including their samples | every audio, video and subtitle stream |
+| Audio | MP3, WAV, FLAC, Ogg Vorbis, Opus, M4A | comments, lyrics, URLs, C2PA, encoder tags, purchase account ids, private frames, broadcast chunks, cover art | encoded audio, release credits (title, artist, album, track…) |
+| Documents | PDF, DOCX/XLSX/PPTX (+ macro variants), ODT/ODS/ODP, EPUB, HTML, RTF, SVG | properties, XMP, thumbnails, recoverable earlier PDF revisions, template/workbook paths, printer names, editing-session ids, save times; comment and tracked-change authors become "Author 1", "Author 2" | content, comments, tracked changes |
+
+### Limits
+
+- **Visible content is not touched.** Names in the text, faces, or a signature
+  block are yours to check. So are file names.
+- **Pixel and audio watermarks are not detected or reliably removed.** Invisible
+  watermarks such as SynthID live in the content, not the metadata. Image levels
+  1–3 are plain re-encodes and make no promise about them.
+- **Kept but reported** as *review*: files attached to PDFs, documents embedded
+  in Office files, digital signatures (cleaning invalidates them), subtitle
+  tracks (some drones store GPS there), HTML comments.
+- **Refused with an error**: encrypted files, legacy `.doc/.xls/.ppt`, RF64 WAV.
+- **Not supported**: camera RAW, MKV/WebM, AIFF, WMA, JPEG XL. Unsupported files
+  are always listed as *not checked*, never silently skipped.
+- Encoder settings written inside an audio/video bitstream (LAME, x264) stay.
+- `.bak` files keep the original metadata. Deleted originals may be recoverable
+  from disk.
 
 ## Install
 
 ### From source (pip)
 
 ```bash
-pip install .          # CLI + core
-pip install .[gui]     # + the PySide6 desktop GUI
+pip install .            # CLI + core
+pip install '.[gui]'     # + the PySide6 desktop GUI
 ```
 
-Requires Python ≥ 3.9. Dependencies: Pillow, mutagen, pypdf, PySide6 (GUI).
+Requires Python ≥ 3.9. Dependencies: Pillow, mutagen, pypdf ≥ 5, PySide6 (GUI only).
 
 ### Linux distro packages
 
@@ -89,37 +111,58 @@ Build the Linux packages locally with `make deb`, `make rpm`, `make flatpak`,
 
 ```bash
 # Inspect (read-only)
-metascrub scan ./folder
-metascrub scan photo.png --json
+metascrub scan ./folder photo.heic
+metascrub scan ./folder --report report.html     # or .csv / .json
 
-# Clean (dry run by default)
-metascrub clean ./folder --artist "Example Artist" --year 2026 --album "[001] Release"
-metascrub clean ./folder --apply               # actually write
-metascrub clean ./folder --level 2 --apply     # image transform ladder (degrade watermark)
+# Clean (dry run until you add --apply)
+metascrub clean ./folder
+metascrub clean ./folder --apply -o ./cleaned    # cleaned copies, originals untouched
+metascrub clean ./folder --apply --backup        # in place, keeps NAME.bak
+metascrub clean ./folder --apply                 # in place
 
-# Verify (exit 1 if provenance signatures remain — CI-friendly)
-metascrub verify ./folder
+# Audio credits
+metascrub clean ./album --apply --artist "Example Artist" --year 2026 --keep-cover-art
+
+# Verify (for CI or a pre-publish hook)
+metascrub verify ./public
+
+# Clean whatever lands in a folder
+metascrub watch ~/Outbox --apply
 ```
 
-The CLI recurses folders, dispatches each file to the right engine by type,
-and never touches the sources on a dry run. `--level` follows the
-Image Scrub ladder: `0` = lossless metadata strip, `1` = clean
-re-encode, `2` = q90 + resample ×0.97 + faint noise, `3` = micro-crop +
-resample + color jitter + noise + q88.
+Common options: `--exclude REGEX`, `--json`, `--workers N`, `--signature TEXT`.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | success; for `verify`, every supported file was checked and is clean |
+| 1 | `verify` found removable metadata |
+| 2 | something failed or could not be checked (including "no files found") |
+
+`--level` re-encodes JPEG, PNG and WebP images in their own format: `0` = lossless
+strip (default), `1` = clean re-encode, `2` = q90 + resample + faint noise, `3` =
+micro-crop + resample + color jitter + noise + q88. Other image types and
+animations are always stripped losslessly.
 
 ## GUI
 
 ```bash
-metascrub-gui
+metascrub-gui [files or folders…]
 ```
 
-Four tabs:
+- **Inspect**: drop files or folders, see every finding, export a report.
+- **Clean (batch)**: preview, then write in place, with backups, or to a folder.
+- **Compare**: real before/after of one file, without changing it.
+- **Watch**: monitor a folder and optionally clean new files.
 
-- **Inspect** — recursively scan and show every finding in a colour-coded tree.
-- **Clean (batch)** — level picker, dry-run toggle, progress bar, live results.
-- **Compare** — side-by-side before/after for a single file.
-- **Watch** — monitor a folder (polling) and re-scan on change, flagging new
-  provenance findings.
+## Development
+
+```bash
+pip install -e '.[gui,dev]'
+QT_QPA_PLATFORM=offscreen pytest      # ffmpeg enables the media tests
+```
+
+Each engine exposes one `process(path, write)` function that both detects and
+removes. `core/service.py` owns copying, re-verification and atomic replacement.
 
 ## Monetization
 
