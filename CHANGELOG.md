@@ -1,0 +1,39 @@
+# Changelog
+
+## Unreleased
+
+### Fixed
+- Images were never written: `clean --apply` reported success and left every
+  image unchanged.
+- WAV files with a comment or software tag crashed the whole batch.
+- Stripping JPEG dropped the colour profile and rotation; APNG lost its
+  animation; WebP got an invalid header; TIFF became a single-page PNG.
+- PDF: metadata in compressed objects, XMP, thumbnails and earlier revisions
+  survived, and edits corrupted file offsets.
+- RTF output was structurally broken; non-UTF-8 HTML/SVG text was destroyed.
+- OOXML custom properties, comment authors and thumbnails were ignored, and empty
+  dates made `core.xml` invalid. EPUB lost its required identifier and cover.
+- `verify` passed missing or unreadable files and failed every clean JPEG.
+- `--exclude`, `--signature`, `--keep-cover-art` and `--remove-unset-credits` did
+  nothing, or only worked together with a credit option.
+- The signature "udio" matched "Studio" and "Audio".
+- Cleaning reset file permissions and replaced symlinks.
+- GUI: scans froze the window, only the first selected file was used, and Compare
+  did not show a real result.
+
+### Added
+- HEIC, AVIF, GIF, MP4/MOV/M4V/3GP, FLAC, Ogg, Opus, M4A and macro Office files.
+- Scrubbing of photos embedded in documents.
+- Re-scan of every result before it replaces the original.
+- `--output`, `--overwrite`, `--backup`, `--report`, `watch`, multiple paths.
+- Decoded GPS positions and named EXIF tags; download-origin attributes (Linux).
+- GUI: drag and drop, cancel, output modes, audio credits, report export.
+- Test suite and CI on Linux, Windows and macOS.
+
+### Changed
+- `verify` exits 2 when a file could not be checked, and covers all removable
+  metadata rather than only AI signatures for audio.
+- Image levels 1-3 keep the original format instead of converting to JPEG.
+- HTML `description`, `keywords` and `robots` are kept.
+- PySide6 is now the optional `gui` extra; pypdf 5 or newer is required.
+- The Flatpak has file access and no longer has network access.

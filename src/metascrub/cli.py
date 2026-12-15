@@ -1,141 +1,207 @@
-"""Command-line interface for Metascrub.
-
-Mirrors the Audio Scrub CLI shape (scan / clean / verify) but is format-agnostic:
-it dispatches to the image, audio, and document engines by file type.
-"""
+"""Command-line interface: scan / clean / verify / watch."""
 from __future__ import annotations
 
 import argparse
-import json
+import re
 import sys
+import time
 from pathlib import Path
 from typing import List, Optional
 
 from . import __version__
-from .core import service
-from .engines.audio import AudioOptions, Credits
+from .core import report, service
+from .core.watch import FolderWatcher
+from .engines.audio import CREDIT_FIELDS, AudioOptions, Credits
+
+EXIT_OK, EXIT_UNCLEAN, EXIT_ERROR = 0, 1, 2
+_MARK = {"strip": "-", "set": "+", "keep": "=", "flag": "!", "review": "?"}
 
 
-def _audio_opts(args) -> Optional[AudioOptions]:
-    has_credit = any(getattr(args, a, None) for a in
-                     ("artist", "album", "year", "composer", "label", "copyright",
-                      "title", "genre"))
-    if not has_credit and not getattr(args, "audio", False):
-        return None
+def _audio_opts(args) -> AudioOptions:
     return AudioOptions(
-        credits=Credits(
-            title=getattr(args, "title", None),
-            artist=getattr(args, "artist", None),
-            album=getattr(args, "album", None),
-            year=getattr(args, "year", None),
-            genre=getattr(args, "genre", None),
-            composer=getattr(args, "composer", None),
-            label=getattr(args, "label", None),
-            copyright=getattr(args, "copyright", None),
-        ),
-        remove_cover_art=not getattr(args, "keep_cover_art", False),
+        credits=Credits(**{f: getattr(args, f, None) for f in CREDIT_FIELDS}),
+        remove_cover_art=not args.keep_cover_art,
         remove_unset_credits=getattr(args, "remove_unset_credits", False),
-        extra_signatures=getattr(args, "signature", []) or [],
+        extra_signatures=args.signature,
     )
 
 
-def _add_common(p):
-    p.add_argument("path", help="File or folder tree to process.")
-    p.add_argument("--json", action="store_true", help="Emit JSON.")
-    p.add_argument("--workers", type=int, default=None,
-                   help="Parallel worker count (default: min(8, CPU count)).")
-    p.add_argument("--exclude", action="append", default=[],
-                   help="Regex (relpath) to skip (repeatable).")
+def _regex(value: str) -> str:
+    try:
+        re.compile(value)
+    except re.error as exc:
+        raise argparse.ArgumentTypeError(f"invalid regex: {exc}") from None
+    return value
+
+
+def _report_path(value: str) -> str:
+    if Path(value).suffix.lower() not in report.FORMATS:
+        raise argparse.ArgumentTypeError(f"must end in one of {', '.join(report.FORMATS)}")
+    return value
+
+
+def _add_common(p, multi=True):
+    if multi:
+        p.add_argument("path", nargs="+", help="Files or folder trees to process.")
+        p.add_argument("--json", action="store_true", help="Emit JSON.")
+        p.add_argument("--report", metavar="FILE", type=_report_path,
+                       help="Also write a report (.html, .json or .csv).")
+        p.add_argument("--workers", type=int, default=None,
+                       help="Parallel worker count (default: min(8, CPU count)).")
+    p.add_argument("--exclude", action="append", default=[], type=_regex, metavar="REGEX",
+                   help="Skip files whose relative path matches (repeatable).")
+    p.add_argument("--signature", action="append", default=[],
+                   help="Extra audio provenance signature to hunt (repeatable).")
+    p.add_argument("--keep-cover-art", action="store_true",
+                   help="Treat embedded audio cover art as wanted.")
+
+
+def _add_clean(p):
+    p.add_argument("--apply", action="store_true",
+                   help="Actually write changes (default is a dry run).")
+    p.add_argument("-o", "--output", metavar="DIR",
+                   help="Write cleaned copies here and leave the originals untouched.")
+    p.add_argument("--overwrite", action="store_true",
+                   help="Replace files that already exist in --output.")
+    p.add_argument("--backup", action="store_true",
+                   help="Keep each original as NAME.bak (it still contains the metadata).")
+    p.add_argument("--level", type=int, default=0, choices=[0, 1, 2, 3],
+                   help="Image level: 0 = lossless strip, 1-3 = re-encode, increasingly lossy.")
+    for name in CREDIT_FIELDS:
+        p.add_argument("--" + name.replace("_", "-"), help=f"Audio credit: {name.replace('_', ' ')}.")
+    p.add_argument("--remove-unset-credits", action="store_true",
+                   help="Remove audio credit tags that have no replacement value.")
 
 
 def _build_parser():
     ap = argparse.ArgumentParser(prog="metascrub",
-                                 description="Metascrub — unified metadata inspect/clean/verify.")
+                                 description="Inspect, remove and verify file metadata.")
     ap.add_argument("--version", action="version", version=f"metascrub {__version__}")
     sub = ap.add_subparsers(dest="command", required=True)
 
-    sp = sub.add_parser("scan", help="Inspect metadata without modifying.")
-    _add_common(sp)
+    _add_common(sub.add_parser("scan", help="Inspect metadata without modifying."))
 
-    cp = sub.add_parser("clean", help="Strip metadata (and set credits).")
+    cp = sub.add_parser("clean", help="Strip metadata (and set audio credits).")
     _add_common(cp)
-    cp.add_argument("--apply", action="store_true",
-                    help="Actually write changes (default is a dry run).")
-    cp.add_argument("--level", type=int, default=0, choices=[0, 1, 2, 3],
-                    help="Image transform ladder level (0=lossless strip .. 3).")
-    cp.add_argument("--artist", help="Credit: artist.")
-    cp.add_argument("--album", help="Credit: album/release.")
-    cp.add_argument("--year", help="Credit: year.")
-    cp.add_argument("--genre", help="Credit: genre.")
-    cp.add_argument("--composer", help="Credit: composer/production.")
-    cp.add_argument("--label", help="Credit: label/publisher.")
-    cp.add_argument("--copyright", help="Credit: copyright line.")
-    cp.add_argument("--title", help="Credit: title.")
-    cp.add_argument("--keep-cover-art", action="store_true",
-                    help="Keep embedded cover art (audio).")
-    cp.add_argument("--remove-unset-credits", action="store_true",
-                    help="Evict credit tags even without a replacement value.")
-    cp.add_argument("--signature", action="append", default=[],
-                    help="Extra provenance signature to hunt (repeatable).")
+    _add_clean(cp)
 
-    vp = sub.add_parser("verify", help="Fail if any provenance signature remains.")
-    _add_common(vp)
+    _add_common(sub.add_parser("verify", help="Exit 1 if any removable metadata remains."))
 
+    wp = sub.add_parser("watch", help="Watch a folder and scan (or clean) new files.")
+    wp.add_argument("path", help="Folder to watch.")
+    _add_common(wp, multi=False)
+    _add_clean(wp)
+    wp.add_argument("--interval", type=float, default=2.0, help="Seconds between polls (default 2).")
     return ap
 
 
-def _emit(results, json_mode, dry_run):
-    if json_mode:
-        print(json.dumps({"dry_run": dry_run,
-                          "files": [r.as_dict() for r in results]}, indent=2))
-        return
-    for r in results:
-        print(f"{r.path}  [{r.format}]" + ("  SKIP" if r.skipped else "")
-              + (f"  ERR: {r.error}" if r.error else ""))
-        for f in r.findings:
-            marker = {"strip": "-", "set": "+", "keep": "=",
-                      "flag": "!", "review": "?"}.get(f.action, "?")
-            print(f"  {marker} {f.key:<24} [{f.action}]  {f.value}")
-    total = sum(len(r.findings) for r in results)
-    nstrip = sum(1 for r in results for f in r.findings if f.action == "strip")
-    print(f"\nSummary: {len(results)} files, {nstrip} findings strip, {total} total.")
+def _print_file(r):
+    print(f"{r.path}  [{r.format}]  {report.status(r)}"
+          + (f" -> {r.output}" if r.output and r.output != r.path else ""))
+    if r.error:
+        print(f"  ERROR: {r.error}")
+    for f in r.findings:
+        sev = " !!" if f.severity == "critical" and f.action in ("strip", "flag") else ""
+        print(f"  {_MARK.get(f.action, '?')} {f.key:<28} [{f.action}]  {f.value}{sev}")
+
+
+def _print_summary(results, found, dry_run):
+    errors = sum(1 for r in results if r.error)
+    strip = sum(1 for r in results for f in r.findings if f.action == "strip")
+    cleaned = sum(1 for r in results if r.sanitized)
+    gps = sum(1 for r in results if any(f.kind == "location" and f.action == "strip" for f in r.findings))
+    print(f"\nSummary: {len(results)} files, {strip} removable items"
+          + (f", {gps} with location data" if gps else "")
+          + (f", {cleaned} written" if cleaned else "") + (f", {errors} failed" if errors else "") + ".")
+    if found.unsupported:
+        kinds = sorted({p.suffix.lower() or "(none)" for p in found.unsupported})
+        print(f"NOT CHECKED: {len(found.unsupported)} file(s) of unsupported type: {', '.join(kinds)}")
     if dry_run:
         print("DRY RUN — no files modified. Re-run with --apply to write.")
 
 
+def _watch(args, opts) -> int:
+    watcher = FolderWatcher(args.path, skip_dir=args.output, exclude=args.exclude)
+    mode = "cleaning" if args.apply else "scanning (use --apply to clean)"
+    print(f"Watching {args.path}, {mode} new and changed files. Ctrl+C to stop.", flush=True)
+    try:
+        while True:
+            for path in watcher.poll():
+                out = Path(args.output) / path.relative_to(watcher.path) if args.output else None
+                _print_file(service.sanitize(
+                    path, level=args.level, dry_run=not args.apply, audio_opts=opts,
+                    output=out, backup=args.backup, overwrite=args.overwrite))
+                watcher.mark_seen(path)
+                sys.stdout.flush()
+            time.sleep(max(0.1, args.interval))
+    except KeyboardInterrupt:
+        print("\nStopped.")
+        return EXIT_OK
+
+
 def main(argv: Optional[List[str]] = None) -> int:
-    args = _build_parser().parse_args(argv)
+    parser = _build_parser()
+    args = parser.parse_args(argv)
+    for stream in (sys.stdout, sys.stderr):      # metadata can hold any character
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="replace")
     opts = _audio_opts(args)
-    kw = {"audio_opts": opts}
+    output = getattr(args, "output", None)
+    if output and args.backup:
+        parser.error("--backup is only for in-place cleaning; --output already keeps the originals")
 
-    if args.command == "scan":
-        results = service.batch_inspect([args.path], recurse=True,
-                                        workers=args.workers, **kw)
-        _emit(results, args.json, dry_run=True)
-        return 0
+    if args.command == "watch":
+        try:
+            return _watch(args, opts)
+        except ValueError as exc:
+            print(f"metascrub: {exc}", file=sys.stderr)
+            return EXIT_ERROR
 
+    found = service.collect(args.path, exclude=args.exclude, skip_dir=output)
+    files = [p for p, _ in found.files]
+    dry_run = args.command == "clean" and not args.apply
     if args.command == "clean":
-        dry = not args.apply
-        results = service.batch_sanitize(
-            [args.path], recurse=True, level=args.level, dry_run=dry,
-            workers=args.workers, **kw)
-        _emit(results, args.json, dry_run=dry)
-        return 2 if any(r.error for r in results) else 0
+        results = service.sanitize_collected(
+            found, args.level, dry_run, args.workers, output_dir=output, audio_opts=opts,
+            backup=args.backup, overwrite=args.overwrite)
+    else:
+        fn = service.verify if args.command == "verify" else service.inspect
+        results = service._run(files, lambda f: fn(f, opts), args.workers) + found.errors
 
-    if args.command == "verify":
-        results = service.batch_verify([args.path], recurse=True, workers=args.workers, **kw)
-        hits = sum(len(r.findings) for r in results)
-        if args.json:
-            _emit(results, True, dry_run=True)
+    if args.report:
+        try:
+            report.write(results, args.report)
+        except OSError as exc:
+            print(f"metascrub: cannot write report: {exc}", file=sys.stderr)
+            return EXIT_ERROR
+    unclean = sum(1 for r in results if r.unclean())
+    failed = any(r.error for r in results)
+    if args.json:
+        import json
+        print(json.dumps({"dry_run": args.command != "clean" or dry_run,
+                          "unsupported": [str(p) for p in found.unsupported],
+                          **json.loads(report.to_json(results))}, indent=2))
+    elif args.command == "verify":
+        for r in results:
+            if r.error or r.findings:
+                _print_file(r)
+        if found.unsupported:
+            _print_summary(results, found, False)
+        if not results:
+            print("verify: nothing to check — no supported files found.")
+        elif failed:
+            print("verify: INCOMPLETE — some files could not be checked.")
         else:
-            for r in results:
-                for f in r.findings:
-                    print(f"HIT {r.path}: {f.key} = {f.value}")
-            print("verify: OK — no provenance signatures found." if hits == 0
-                  else f"verify: FAILED — {hits} provenance signature(s) remain.")
-        return 1 if hits else 0
+            print(f"verify: FAILED — metadata remains in {unclean} file(s)." if unclean
+                  else f"verify: OK — {len(results)} file(s) clean.")
+    else:
+        for r in results:
+            _print_file(r)
+        _print_summary(results, found, dry_run)
 
-    return 2
+    if failed or (args.command == "verify" and not results):
+        return EXIT_ERROR
+    return EXIT_UNCLEAN if args.command == "verify" and unclean else EXIT_OK
 
 
 if __name__ == "__main__":

@@ -3,7 +3,7 @@ Version: 0.1.0
 Section: utils
 Priority: optional
 Architecture: all
-Depends: python3, python3-pil, python3-mutagen, python3-pypdf, python3-pyside6
+Depends: python3, python3-pil, python3-mutagen, python3-pypdf (>= 5.0), python3-pyside6
 Maintainer: Vanguard Arts SRL <https://vanguardarts.vip/>
 Homepage: https://github.com/VanguardArts/metascrub
 Description: inspect and strip metadata from images, audio and documents

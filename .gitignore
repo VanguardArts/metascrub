@@ -7,4 +7,4 @@ dist/
 .venv/
 venv/
 *.tmp
-*.metascrub.tmp
+*.metascrub-*

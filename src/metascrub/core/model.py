@@ -18,7 +18,7 @@ class Finding:
     key: str            # e.g. "EXIF:DateTimeOriginal", "ID3:COMM", "PDF:/Author"
     value: str          # human-readable preview (truncated)
     action: str         # strip | set | keep | flag | review
-    kind: str = ""      # provenance | personal | audio | document | tag
+    kind: str = ""      # location | personal | provenance | document | tag | …
     severity: str = "info"  # info | warning | critical
 
 
@@ -28,17 +28,17 @@ class FileReport:
 
     path: str
     format: str                         # "png", "mp3", "pdf", "docx", ...
-    category: str = "unknown"           # image | audio | document | other
+    category: str = "unknown"           # image | audio | video | document | other
     findings: List[Finding] = field(default_factory=list)
-    declared_watermark: bool = False    # C2PA manifest asserts c2pa.watermarked.*
     skipped: bool = False
     error: Optional[str] = None
 
     # filled by the sanitizer after a run
-    sanitized: bool = False
+    sanitized: bool = False             # a verified-clean file was written
+    output: Optional[str] = None        # where it was written
+    backup: Optional[str] = None        # where the original was kept
     bytes_in: int = 0
     bytes_out: int = 0
-    psnr_db: Optional[float] = None
 
     def counts(self):
         strip = sum(1 for f in self.findings if f.action == "strip")
@@ -46,6 +46,10 @@ class FileReport:
         keep = sum(1 for f in self.findings if f.action == "keep")
         flag = sum(1 for f in self.findings if f.action == "flag")
         return strip, setn, keep, flag
+
+    def unclean(self) -> List[Finding]:
+        """Findings that mean the file is not clean."""
+        return [f for f in self.findings if f.action in ("strip", "flag")]
 
     def as_dict(self) -> dict:
         return asdict(self)

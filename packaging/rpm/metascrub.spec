@@ -10,7 +10,7 @@ BuildArch:      noarch
 Requires:       python3
 Requires:       python3-pillow
 Requires:       python3-mutagen
-Requires:       python3-pypdf
+Requires:       python3-pypdf >= 5.0
 Requires:       python3-pyside6
 
 %description
