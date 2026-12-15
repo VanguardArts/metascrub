@@ -1,5 +1,5 @@
 Name:           metascrub
-Version:        0.1.0
+Version:        0.2.0
 Release:        1%{?dist}
 Summary:        Inspect and strip metadata from images, audio and documents
 License:        MIT
@@ -69,5 +69,9 @@ done
 %{_datadir}/icons/hicolor/512x512/apps/metascrub.png
 
 %changelog
+* Wed Dec 16 2026 Vanguard Arts SRL <https://vanguardarts.vip/> - 0.2.0-1
+- Fix cleaning of images, WAV, PDF and Office files; verify every result.
+- Add video, HEIC, AVIF, FLAC, Ogg and more formats.
+
 * Wed Nov 25 2026 Vanguard Arts SRL <https://vanguardarts.vip/> - 0.1.0-1
 - Initial release.

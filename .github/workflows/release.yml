@@ -40,6 +40,15 @@ jobs:
         run: |
           pyinstaller --onefile --name metascrub-cli packaging/cli_main.py
 
+      - name: Smoke test CLI binary
+        shell: bash
+        run: |
+          python -c "from PIL import Image; e = Image.Exif(); e[315] = 'Jane'; Image.new('RGB', (40, 40)).save('smoke.jpg', exif=e)"
+          ./dist/metascrub-cli --version
+          if ./dist/metascrub-cli verify smoke.jpg; then exit 1; fi
+          ./dist/metascrub-cli clean --apply smoke.jpg
+          ./dist/metascrub-cli verify smoke.jpg
+
       - name: Build GUI app
         run: |
           pyinstaller --onefile --windowed --name metascrub-gui packaging/gui_main.py

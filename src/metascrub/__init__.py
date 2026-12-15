@@ -5,6 +5,6 @@ Combines the capabilities of Audio Scrub (audio ID3/RIFF hygiene) and Image Scru
 document-metadata engine (PDF / OOXML / ODF), behind one API and one GUI.
 """
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 __all__ = ["__version__"]

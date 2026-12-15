@@ -68,10 +68,10 @@ Native (noarch) packages for every major distro family:
 
 | Distro family | Format | Install |
 |---|---|---|
-| Debian / Ubuntu / Mint | `.deb` | `sudo dpkg -i metascrub_0.1.0_all.deb` |
-| Fedora / RHEL / Rocky / Alma | `.rpm` | `sudo dnf install metascrub-0.1.0-1.noarch.rpm` |
-| openSUSE Leap / Tumbleweed | `.rpm` | `sudo zypper install metascrub-0.1.0-1.noarch.rpm` |
-| Arch / Manjaro | `PKGBUILD` | `pacman -U metascrub-0.1.0-1-any.pkg.tar.zst` |
+| Debian 13+ / Ubuntu 26.04+ | `.deb` | `sudo apt install ./metascrub_0.2.0_all.deb` |
+| Fedora / RHEL / Rocky / Alma | `.rpm` | `sudo dnf install metascrub-0.2.0-1.noarch.rpm` |
+| openSUSE Leap / Tumbleweed | `.rpm` | `sudo zypper install metascrub-0.2.0-1.noarch.rpm` |
+| Arch / Manjaro | `PKGBUILD` | `pacman -U metascrub-0.2.0-1-any.pkg.tar.zst` |
 | NixOS / Nix | flake | `nix profile install github:VanguardArts/metascrub` |
 | Any distro | Flatpak | `flatpak install com.vanguardarts.Metascrub` |
 | Any distro (portable) | AppImage | download `metascrub-*.AppImage` |

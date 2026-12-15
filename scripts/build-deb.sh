@@ -7,7 +7,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="0.1.0"
+VERSION="0.2.0"
 PKG="metascrub"
 STAGE="$ROOT/build/deb/${PKG}_${VERSION}_all"
 DEBIAN="$STAGE/DEBIAN"
@@ -61,7 +61,7 @@ EOF
 cat > "$STAGE/usr/share/doc/$PKG/changelog.gz.tmp" <<EOF
 $PKG ($VERSION) unstable; urgency=medium
 
-  * Initial release.
+  * See CHANGELOG.md at https://github.com/VanguardArts/metascrub
 
  -- Vanguard Arts SRL <https://vanguardarts.vip/>  $(date -R)
 EOF
