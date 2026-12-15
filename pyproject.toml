@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "metascrub"
-version = "0.1.0"
+version = "0.2.0"
 description = "Metascrub — unified metadata inspection and sanitization. Inspect EXIF, ID3, C2PA and PDF/document metadata; detect hidden metadata and embedded thumbnails; batch-remove identifying information; compare before/after; batch processing and folder monitoring."
 readme = "README.md"
 license = { text = "MIT" }

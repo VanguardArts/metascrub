@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 - 2026-12-16
 
 ### Fixed
 - Images were never written: `clean --apply` reported success and left every
@@ -20,6 +20,9 @@
 - Cleaning reset file permissions and replaced symlinks.
 - GUI: scans froze the window, only the first selected file was used, and Compare
   did not show a real result.
+- The `.deb` depended on a package that does not exist and could not be
+  installed; it now needs Debian 13 or Ubuntu 26.04 and newer. The Arch
+  `PKGBUILD` had the same kind of error.
 
 ### Added
 - HEIC, AVIF, GIF, MP4/MOV/M4V/3GP, FLAC, Ogg, Opus, M4A and macro Office files.
