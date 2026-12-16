@@ -71,10 +71,10 @@ Native (noarch) packages for every major distro family:
 | Debian 13+ / Ubuntu 26.04+ | `.deb` | `sudo apt install ./metascrub_0.2.0_all.deb` |
 | Fedora / RHEL / Rocky / Alma | `.rpm` | `sudo dnf install metascrub-0.2.0-1.noarch.rpm` |
 | openSUSE Leap / Tumbleweed | `.rpm` | `sudo zypper install metascrub-0.2.0-1.noarch.rpm` |
-| Arch / Manjaro | `PKGBUILD` | `pacman -U metascrub-0.2.0-1-any.pkg.tar.zst` |
+| Arch / Manjaro | `PKGBUILD` | build with `makepkg`, then `sudo pacman -U metascrub-*.pkg.tar.zst` |
 | NixOS / Nix | flake | `nix profile install github:VanguardArts/metascrub` |
-| Any distro | Flatpak | `flatpak install com.vanguardarts.Metascrub` |
-| Any distro (portable) | AppImage | download `metascrub-*.AppImage` |
+| Any distro | Flatpak | build with `make flatpak` (not attached to releases) |
+| Any distro (portable) | AppImage | build with `make appimage` (not attached to releases) |
 | Any Linux (no root) | portable | `./install.sh` (installs to `~/.local`) |
 
 ### Windows / macOS
@@ -187,4 +187,11 @@ not change a work's copyright status. You are responsible for how you use it.
 
 ## License
 
-MIT © 2026 Vanguard Arts SRL — **https://vanguardarts.vip/** · [contact](https://vanguardarts.vip/contact)
+[MIT](LICENSE) © 2026 [Vanguard Arts SRL](https://vanguardarts.vip/).
+
+## Vanguard Arts
+
+Metascrub is made by **Vanguard Arts SRL**.
+
+- **Website:** https://vanguardarts.vip/
+- **Contact and support:** https://vanguardarts.vip/contact
