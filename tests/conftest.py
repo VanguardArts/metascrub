@@ -1,6 +1,12 @@
+"""Test configuration: importable src layout, and no access to real settings."""
+import sys
+from pathlib import Path
+
 import pytest
 
-from metascrub.core import settings
+sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
+
+from metascrub.core import settings  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
