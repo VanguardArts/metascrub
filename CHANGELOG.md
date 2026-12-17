@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- Updates from inside the app: Help > Check for updates, or `metascrub update`.
+  Choose Automatic, Manual (default) or Off. Downloads are checked against the
+  SHA-256 that GitHub lists before anything is installed. Versions up to 0.2.0
+  have no updater and need one last manual update.
+
 ## 0.2.0 - 2026-12-16
 
 ### Fixed

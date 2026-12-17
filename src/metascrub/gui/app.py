@@ -20,6 +20,7 @@ from ..core.model import FileReport
 from ..core.watch import FolderWatcher
 from ..engines.audio import CREDIT_FIELDS, AudioOptions, Credits
 from ..licensing import PRO_PRICE_EUR, License
+from .update import UpdateController
 from .workers import Job
 
 # (on light background, on dark background)
@@ -514,9 +515,15 @@ class MainWindow(QMainWindow):
         pro = self.license.is_pro()
         self.statusBar().showMessage("Tier: Pro" if pro else
                                      "Tier: Free  |  Upgrade to Pro at vanguardarts.vip")
+        self.updates = UpdateController(self)
+
+    def working(self) -> bool:
+        return self.watch_tab.timer.isActive() or any(
+            self.tabs.widget(i).busy() for i in range(self.tabs.count()))
 
     def closeEvent(self, event):
         self.watch_tab.timer.stop()
+        self.updates.shutdown()
         for i in range(self.tabs.count()):
             self.tabs.widget(i).shutdown()
         super().closeEvent(event)
@@ -528,6 +535,7 @@ def main():
     win = MainWindow()
     win.inspect_tab.paths.add(p for p in sys.argv[1:] if Path(p).exists())
     win.show()
+    win.updates.start()
     return app.exec()
 
 

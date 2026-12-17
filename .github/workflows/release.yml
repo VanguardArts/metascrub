@@ -151,4 +151,5 @@ jobs:
             metascrub_*_all.deb
             metascrub-cli-linux.tar.gz
             build/rpm/RPMS/noarch/metascrub-*.rpm
+          fail_on_unmatched_files: true
           generate_release_notes: true

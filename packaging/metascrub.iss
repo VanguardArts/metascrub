@@ -39,3 +39,11 @@ Name: "{autodesktop}\Metascrub"; Filename: "{app}\metascrub-gui.exe"; \
 [Run]
 Filename: "{app}\metascrub-gui.exe"; Description: "Launch Metascrub"; \
     Flags: nowait postinstall skipifsilent
+; The in-app updater runs this installer silently and wants the app back.
+Filename: "{app}\metascrub-gui.exe"; Flags: nowait runasoriginaluser; Check: Relaunch
+
+[Code]
+function Relaunch: Boolean;
+begin
+  Result := WizardSilent and (ExpandConstant('{param:RELAUNCH|0}') = '1');
+end;

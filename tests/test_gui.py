@@ -8,6 +8,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6.QtWidgets", exc_type=ImportError)
 from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
 
+from metascrub.core import updater  # noqa: E402
 from metascrub.gui.app import MainWindow  # noqa: E402
 from metascrub.licensing import License  # noqa: E402
 
@@ -93,3 +94,73 @@ def test_closing_while_busy_is_safe(photos):
     w.inspect_tab.paths.add([photos])
     w.inspect_tab.scan()
     w.close()
+
+
+def wait_update(win):
+    end = time.time() + 20
+    while win.updates.job is not None:
+        QApplication.processEvents()
+        assert time.time() < end
+
+
+@pytest.fixture
+def said(monkeypatch):
+    shown = []
+    for name in ("information", "warning", "question"):
+        monkeypatch.setattr(QMessageBox, name,
+                            lambda *a, n=name: shown.append((n, a[2])) or QMessageBox.No)
+    return shown
+
+
+def test_no_update_check_unless_chosen(win, monkeypatch):
+    calls = []
+    monkeypatch.setattr(updater, "check", lambda *a: calls.append(1))
+    win.updates.start()
+    assert win.updates.mode_actions["manual"].isChecked()
+    win.updates.set_mode("off")
+    assert not win.updates.check_action.isEnabled()
+    win.updates.start()
+    assert not calls and updater.get_mode() == "off"
+
+
+def test_update_check_results(win, monkeypatch, said):
+    monkeypatch.setattr(updater, "check", lambda *a: None)
+    win.updates.check()
+    wait_update(win)
+    win.updates.check(quiet=True)
+    wait_update(win)
+    assert len(said) == 1 and "newest version" in said[0][1]
+
+    def fail(*a):
+        raise updater.UpdateError("no network")
+    monkeypatch.setattr(updater, "check", fail)
+    win.updates.check(quiet=True)
+    wait_update(win)
+    assert len(said) == 1
+    win.updates.check()
+    wait_update(win)
+    assert said[1] == ("warning", "no network")
+
+
+def test_update_install(win, monkeypatch, said):
+    update = updater.Update("99.0.0", "", "x", "", "", 100)
+
+    def apply(u, progress, cancelled, gui):
+        for n in (50, 100):
+            progress(n, 100)
+        return False
+    monkeypatch.setattr(updater, "apply", apply)
+    win.updates.install(update)
+    assert not win.centralWidget().isEnabled()
+    wait_update(win)
+    assert win.centralWidget().isEnabled() and win.updates.dialog is None
+    assert said[0][0] == "question" and "99.0.0 is installed" in said[0][1]
+
+
+def test_update_waits_for_running_work(win, photos, said, monkeypatch):
+    monkeypatch.setattr(updater, "apply", lambda *a, **k: pytest.fail("must not start"))
+    win.watch_tab.path_edit.setText(str(photos))
+    win.watch_tab.start_watching()
+    win.updates.install(updater.Update("99.0.0", "", "x", "", "", 1))
+    assert win.updates.job is None and "stop watching" in said[0][1]
+    win.watch_tab.stop_watching()
