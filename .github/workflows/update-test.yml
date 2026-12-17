@@ -93,10 +93,11 @@ jobs:
           throw "still $now"
       - name: Windows installer reopens the app after an in-app update
         if: runner.os == 'Windows'
+        timeout-minutes: 5
         shell: pwsh
         run: |
-          Start-Process site\v99.0.0\metascrub-setup-windows.exe -ArgumentList "/SILENT /NORESTART /RELAUNCH=1" -Wait
-          foreach ($i in 1..20) {
+          Start-Process site\v99.0.0\metascrub-setup-windows.exe -ArgumentList "/SILENT /NORESTART /RELAUNCH=1"      # -Wait would wait for the app too
+          foreach ($i in 1..60) {
             if (Get-Process metascrub-gui -ErrorAction SilentlyContinue) { "the app is open"; exit 0 }
             Start-Sleep 2
           }
