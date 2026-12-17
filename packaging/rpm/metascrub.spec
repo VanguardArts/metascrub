@@ -1,5 +1,5 @@
 Name:           metascrub
-Version:        0.2.0
+Version:        0.3.0
 Release:        1%{?dist}
 Summary:        Inspect and strip metadata from images, audio and documents
 License:        MIT
@@ -8,7 +8,7 @@ Source0:        %{name}-%{version}.tar.gz
 
 BuildArch:      noarch
 Requires:       python3
-Requires:       python3-pillow
+Requires:       (python3-pillow or python3-Pillow)
 Requires:       python3-mutagen
 Requires:       python3-pypdf >= 5.0
 Requires:       python3-pyside6
@@ -69,6 +69,9 @@ done
 %{_datadir}/icons/hicolor/512x512/apps/metascrub.png
 
 %changelog
+* Thu Dec 17 2026 Vanguard Arts SRL <https://vanguardarts.vip/> - 0.3.0-1
+- Add in-app updates (Automatic, Manual or Off).
+
 * Wed Dec 16 2026 Vanguard Arts SRL <https://vanguardarts.vip/> - 0.2.0-1
 - Fix cleaning of images, WAV, PDF and Office files; verify every result.
 - Add video, HEIC, AVIF, FLAC, Ogg and more formats.
