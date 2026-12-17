@@ -8,3 +8,8 @@ dist/
 venv/
 *.tmp
 *.metascrub-*
+
+# signing keys
+*.key
+*.key.pub
+*.pem

@@ -1,16 +1,20 @@
+import base64
 import hashlib
 import io
 import json
 import os
+import shutil
+import subprocess
 import sys
 import tarfile
 import time
 import zipfile
+from pathlib import Path
 
 import pytest
 
 from metascrub import __version__, cli
-from metascrub.core import settings, updater
+from metascrub.core import ed25519, settings, updater
 from metascrub.core.updater import Install, Update, UpdateError
 
 NAMES = ["metascrub-setup-windows.exe", "metascrub-cli-windows.zip", "metascrub-gui-macos.dmg",
@@ -20,21 +24,51 @@ PAYLOAD = b"new version" * 1000
 posix = pytest.mark.skipif(sys.platform == "win32", reason="uses shell scripts as programs")
 
 
-def release(tag="v99.0.0", payload=PAYLOAD, **changes):
-    return {"tag_name": tag, "assets": [
-        {"name": n, "size": len(payload), "digest": "sha256:" + hashlib.sha256(payload).hexdigest(),
-         "browser_download_url": updater.DOWNLOAD_PREFIX + f"{tag}/{n}", **changes} for n in NAMES]}
+SEED = b"k" * 32
+
+
+def sign(message, seed=SEED):
+    """Textbook Ed25519 signing (RFC 8032), for tests only. Returns (public, signature)."""
+    def encode(point):
+        z = pow(point[2], ed25519._P - 2, ed25519._P)
+        x, y = point[0] * z % ed25519._P, point[1] * z % ed25519._P
+        return (y | (x & 1) << 255).to_bytes(32, "little")
+
+    def number(data):
+        return int.from_bytes(hashlib.sha512(data).digest(), "little")
+    digest = hashlib.sha512(seed).digest()
+    a = int.from_bytes(digest[:32], "little") & (2 ** 254 - 8) | 2 ** 254
+    public = encode(ed25519._mul(a, ed25519._BASE))
+    nonce = number(digest[32:] + message) % ed25519._L
+    r = encode(ed25519._mul(nonce, ed25519._BASE))
+    s = (nonce + number(r + public + message) * a) % ed25519._L
+    return public, r + s.to_bytes(32, "little")
+
+
+def release(payload=PAYLOAD, seed=SEED, names=NAMES, **changes):
+    """(manifest, signature file) as a release would carry them."""
+    manifest = json.dumps({"app": "metascrub", "version": "99.0.0", "files": {
+        n: {"size": len(payload), "sha256": hashlib.sha256(payload).hexdigest()} for n in names},
+        **changes}).encode()
+    return manifest, base64.b64encode(sign(manifest, seed)[1]) + b"\n"
 
 
 @pytest.fixture
 def github(monkeypatch):
-    state = {"api": release(), "file": PAYLOAD, "calls": []}
+    manifest, signature = release()
+    state = {"api": {"tag_name": "v99.0.0"}, "file": PAYLOAD, "calls": [],
+             "manifest": manifest, "sig": signature}
 
     def fake_open(url):
         state["calls"].append(url)
-        body = state["api"] if url == updater.API_URL else state["file"]
+        assert url == updater.API_URL or url.startswith(updater.DOWNLOAD_PREFIX + "v99.0.0/")
+        body = state["api"] if url == updater.API_URL else state["sig"] if url.endswith(".sig") \
+            else state["manifest"] if url.endswith(updater.MANIFEST) else state["file"]
+        if body is None:
+            raise updater._Missing("404")
         return io.BytesIO(body if isinstance(body, bytes) else json.dumps(body).encode())
     monkeypatch.setattr(updater, "_open", fake_open)
+    monkeypatch.setattr(updater, "PUBLIC_KEYS", (sign(b"")[0].hex(),))
     return state
 
 
@@ -66,7 +100,7 @@ def test_check_picks_the_right_file(github, tmp_path, kind, name):
 
 @pytest.mark.parametrize("tag", ["v" + __version__, "v0.0.1"])
 def test_same_or_older_release_is_not_an_update(github, tag):
-    github["api"] = release(tag)
+    github["api"] = {"tag_name": tag}
     assert updater.check() is None
 
 
@@ -74,14 +108,94 @@ def test_versions_compare_as_numbers():
     assert updater._version("v0.10.0") > updater._version("0.9.9")
 
 
-@pytest.mark.parametrize("api", [
-    b"not json", [], {}, {"tag_name": "nightly", "assets": []}, {"tag_name": "v99.0.0", "assets": []},
-    release(digest=None), release(digest="md5:00"),
-    release(browser_download_url="https://example.com/metascrub-cli-linux.tar.gz")])
-def test_bad_or_unverifiable_answers_are_refused(github, tmp_path, api):
+@pytest.mark.parametrize("api", [b"not json", [], {}, {"tag_name": "nightly"}])
+def test_unreadable_answers_are_refused(github, tmp_path, api):
     github["api"] = api
     with pytest.raises(UpdateError):
         updater.check(linux(tmp_path))
+
+
+def test_rfc8032_vectors():
+    key = bytes.fromhex("3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c")
+    sig = bytes.fromhex("92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da"
+                        "085ac1e43e15996e458f3613d0f11d8c387b2eaeb4302aeeb00d291612bb0c00")
+    assert ed25519.verify(key, b"\x72", sig)
+    assert not ed25519.verify(key, b"\x73", sig)
+    s = int.from_bytes(sig[32:], "little") + ed25519._L          # malleated signature
+    assert not ed25519.verify(key, b"\x72", sig[:32] + s.to_bytes(32, "little"))
+    for i in (0, 31, 32, 63):
+        bad = bytearray(sig)
+        bad[i] ^= 1
+        assert not ed25519.verify(key, b"\x72", bytes(bad))
+    assert not ed25519.verify(key, b"\x72", sig[:-1]) and not ed25519.verify(b"", b"\x72", sig)
+
+
+def test_the_shipped_key_is_a_valid_key():
+    for key in updater.PUBLIC_KEYS:
+        assert len(key) == 64 and ed25519._point(bytes.fromhex(key))
+
+
+FORGED = {
+    "signed with another key": release(seed=b"x" * 32),
+    "no signature": (release()[0], None),
+    "no file list": (None, None),
+    "altered file list": (release()[0].replace(b"99.0.0_all", b"99.0.1_all"), release()[1]),
+    "signature is not base64": (release()[0], b"!!!"),
+    "empty signature": (release()[0], b""),
+    "genuine list of an older version": release(version="98.0.0"),
+    "genuine list of another app": release(app="leaflet"),
+}
+
+
+@pytest.mark.parametrize("name", FORGED)
+def test_forged_releases_are_refused(github, tmp_path, name, monkeypatch, capsys):
+    github["manifest"], github["sig"] = FORGED[name]
+    target = linux(tmp_path)
+    monkeypatch.setattr(updater, "detect", lambda: target)
+    before = target.path.read_bytes()
+    assert cli.main(["update", "--yes"]) == 2
+    assert "sign" in capsys.readouterr().err
+    assert target.path.read_bytes() == before
+    assert not any(url.endswith(".tar.gz") for url in github["calls"])
+
+
+def test_signed_release_without_our_file(github, tmp_path):
+    github["manifest"], github["sig"] = release(names=NAMES[:1])
+    with pytest.raises(UpdateError, match="missing"):
+        updater.check(linux(tmp_path))
+
+
+def test_key_rotation_accepts_either_key(github, tmp_path, monkeypatch):
+    old, new = updater.PUBLIC_KEYS[0], sign(b"", b"n" * 32)[0].hex()
+    monkeypatch.setattr(updater, "PUBLIC_KEYS", (old, new))
+    assert updater.check(linux(tmp_path))
+    github["manifest"], github["sig"] = release(seed=b"n" * 32)
+    assert updater.check(linux(tmp_path))
+
+
+@pytest.mark.skipif(not shutil.which("openssl") or sys.version_info < (3, 10) or sys.platform != "linux",
+                    reason="needs OpenSSL 3")
+def test_release_script_signs_what_the_app_accepts(github, tmp_path, monkeypatch):
+    sys.path.insert(0, str(Path(__file__).parent.parent / "scripts"))
+    import sign_release
+    key, folder = tmp_path / "k.key", tmp_path / "files"
+    folder.mkdir()
+    subprocess.run(["openssl", "genpkey", "-algorithm", "ed25519", "-out", str(key)], check=True)
+    der = subprocess.run(["openssl", "pkey", "-in", str(key), "-pubout", "-outform", "DER"],
+                         check=True, stdout=subprocess.PIPE).stdout
+    for name in NAMES:
+        (folder / name).write_bytes(PAYLOAD)
+    with pytest.raises(SystemExit, match="does not match"):
+        sign_release.sign(folder, "99.0.0", key)
+    (folder / updater.MANIFEST).unlink()
+    monkeypatch.setattr(updater, "PUBLIC_KEYS", (der[-32:].hex(),))
+    sign_release.sign(folder, "99.0.0", key, updater.PUBLIC_KEYS)
+    github["manifest"] = (folder / updater.MANIFEST).read_bytes()
+    github["sig"] = (folder / (updater.MANIFEST + ".sig")).read_bytes()
+    assert updater.check(linux(tmp_path)).sha256 == hashlib.sha256(PAYLOAD).hexdigest()
+    (folder / NAMES[0]).unlink()
+    with pytest.raises(SystemExit, match="missing"):
+        sign_release.sign(folder, "99.0.0", key, updater.PUBLIC_KEYS)
 
 
 @pytest.mark.parametrize("body", [PAYLOAD[:-1], PAYLOAD + b"x", b"X" + PAYLOAD[1:], b""])
@@ -109,7 +223,7 @@ def test_insecure_redirect_is_refused():
 @posix
 def test_binary_is_replaced(github, tmp_path, capsys, monkeypatch):
     github["file"] = archive("99.0.0")
-    github["api"] = release(payload=github["file"])
+    github["manifest"], github["sig"] = release(payload=github["file"])
     target = linux(tmp_path)
     monkeypatch.setattr(updater, "detect", lambda: target)
     assert cli.main(["update", "--yes"]) == 0
@@ -121,7 +235,8 @@ def test_binary_is_replaced(github, tmp_path, capsys, monkeypatch):
 @posix
 @pytest.mark.parametrize("data", [archive("98.0.0"), archive("99.0.0", "other"), b"junk"])
 def test_failed_install_keeps_current_version(github, tmp_path, data):
-    github["file"], github["api"] = data, release(payload=data)
+    github["file"] = data
+    github["manifest"], github["sig"] = release(payload=data)
     target = linux(tmp_path)
     before = target.path.read_bytes()
     with pytest.raises(UpdateError):

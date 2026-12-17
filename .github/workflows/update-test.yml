@@ -1,5 +1,5 @@
-# Builds an "old" version, lets it update itself to the latest published release,
-# and checks that the program on disk really is the new one.
+# Builds an "old" and a "new" version and lets the old one update itself from a
+# local server: a forged release must be refused, a signed one installed.
 name: Update test
 
 on:
@@ -7,7 +7,9 @@ on:
   pull_request:
     paths:
       - src/metascrub/core/updater.py
+      - src/metascrub/core/ed25519.py
       - packaging/**
+      - tests/update_site.py
       - .github/workflows/update-test.yml
 
 permissions:
@@ -23,46 +25,62 @@ jobs:
     defaults:
       run:
         shell: bash
-    env:
-      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Build an old version
+      - name: Install tools
         run: |
-          python - <<'PY'
-          import re, pathlib
-          p = pathlib.Path("src/metascrub/__init__.py")
-          p.write_text(re.sub(r'__version__ = ".*"', '__version__ = "0.0.1"', p.read_text(encoding="utf-8")), encoding="utf-8")
-          PY
-          pip install ".[gui]" pyinstaller
-          pyinstaller --onefile --name metascrub-cli packaging/cli_main.py
-          echo "NEW=$(gh release view -R VanguardArts/metascrub --json tagName --jq '.tagName[1:]')" >> "$GITHUB_ENV"
-      - name: Is GitHub limiting this runner's shared address?
+          pip install ".[gui,dev]" pyinstaller
+          if [ "$RUNNER_OS" = Windows ]; then choco install innosetup -y --no-progress; fi
+      - name: Build the old and the new version
         run: |
-          code=$(curl -s -o /dev/null -w '%{http_code}' https://api.github.com/repos/VanguardArts/metascrub/releases/latest)
-          if [ "$code" = 403 ] || [ "$code" = 429 ]; then
-            echo "LIMITED=1" >> "$GITHUB_ENV"
-            echo "::warning::Update NOT tested on ${{ matrix.os }}: GitHub is rate-limiting this runner. Re-run the job."
-          fi
-      - name: Command-line program updates itself
-        if: env.LIMITED != '1'
+          site="site/v99.0.0"; mkdir -p "$site" old
+          for version in 0.0.1 99.0.0; do
+            git checkout -q -- src
+            python tests/update_site.py patch $version
+            pip install -q --force-reinstall --no-deps .
+            rm -rf dist build
+            pyinstaller --onefile --name metascrub-cli packaging/cli_main.py
+            if [ "$RUNNER_OS" != Linux ]; then
+              pyinstaller --onefile --windowed --name metascrub-gui packaging/gui_main.py
+            fi
+            case "$RUNNER_OS" in
+              Windows)
+                MSYS_NO_PATHCONV=1 "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" /Q /DAppVersion=$version 'packaging\metascrub.iss'
+                python -c "import zipfile; zipfile.ZipFile('dist/metascrub-cli-windows.zip', 'w').write('dist/metascrub-cli.exe', 'metascrub-cli.exe')" ;;
+              macOS)
+                bash packaging/make_dmg.sh
+                tar czf dist/metascrub-cli-macos.tar.gz -C dist metascrub-cli ;;
+              Linux)
+                tar czf dist/metascrub-cli-linux.tar.gz -C dist metascrub-cli ;;
+            esac
+            if [ $version = 0.0.1 ]; then cp -R dist/. old/; else
+              find dist -maxdepth 1 \( -name '*-setup-*.exe' -o -name '*.zip' -o -name '*.dmg' -o -name '*.tar.gz' \) -exec cp {} "$site/" \;
+            fi
+          done
+          ls -l old "$site"
+      - name: A forged release is refused
         run: |
-          mkdir cli && cp dist/metascrub-cli* cli/
+          python -m http.server 8765 --bind 127.0.0.1 --directory site > server.log 2>&1 &
+          sleep 3
+          python tests/update_site.py forge site/v99.0.0
+          mkdir cli; cp old/metascrub-cli old/metascrub-cli.exe cli/ 2>/dev/null || true
+          code=0; cli/metascrub-cli update --yes || code=$?
+          test $code = 2
           test "$(cli/metascrub-cli --version | tr -d '\r')" = "metascrub 0.0.1"
-          for i in 1 2 3 4 5; do cli/metascrub-cli update --yes && break; sleep 30; done
-          test "$(cli/metascrub-cli --version | tr -d '\r')" = "metascrub $NEW"
+          python tests/update_site.py sign site/v99.0.0
+          cli/metascrub-cli update --yes
+          test "$(cli/metascrub-cli --version | tr -d '\r')" = "metascrub 99.0.0"
           ls -la cli
       - name: Windows installation updates itself
-        if: runner.os == 'Windows' && env.LIMITED != '1'
+        if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          pyinstaller --onefile --windowed --name metascrub-gui packaging/gui_main.py
-          choco install innosetup -y --no-progress
-          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DAppVersion=0.0.1 packaging\metascrub.iss
-          Start-Process dist\metascrub-setup-windows.exe -ArgumentList "/VERYSILENT" -Wait
+          $server = Start-Process python -ArgumentList "-m http.server 8765 --bind 127.0.0.1 --directory site" -PassThru
+          Start-Sleep 3
+          Start-Process old\metascrub-setup-windows.exe -ArgumentList "/VERYSILENT" -Wait
           $cli = "C:\Program Files\metascrub\metascrub-cli.exe"
           if ((& $cli --version) -ne "metascrub 0.0.1") { exit 1 }
           if (Get-Process metascrub-gui -ErrorAction SilentlyContinue) { throw "silent install started the app" }
@@ -70,31 +88,34 @@ jobs:
           foreach ($i in 1..60) {
             Start-Sleep 3
             $now = & $cli --version 2>$null
-            if ($now -eq "metascrub $env:NEW") { "updated to $now"; exit 0 }
+            if ($now -eq "metascrub 99.0.0") { "updated to $now"; exit 0 }
           }
           throw "still $now"
-      - name: macOS app updates itself
-        if: runner.os == 'macOS' && env.LIMITED != '1'
+      - name: Windows installer reopens the app after an in-app update
+        if: runner.os == 'Windows'
+        shell: pwsh
         run: |
-          pyinstaller --onefile --windowed --name metascrub-gui packaging/gui_main.py
-          mkdir -p apps && cp -R dist/metascrub-gui.app apps/
-          before=$(shasum -a 256 apps/metascrub-gui.app/Contents/MacOS/metascrub-gui)
+          Start-Process site\v99.0.0\metascrub-setup-windows.exe -ArgumentList "/SILENT /NORESTART /RELAUNCH=1" -Wait
+          foreach ($i in 1..20) {
+            if (Get-Process metascrub-gui -ErrorAction SilentlyContinue) { "the app is open"; exit 0 }
+            Start-Sleep 2
+          }
+          throw "the app was not reopened"
+      - name: macOS app updates itself
+        if: runner.os == 'macOS'
+        run: |
+          python -m http.server 8765 --bind 127.0.0.1 --directory site > server2.log 2>&1 &
+          sleep 3
+          mkdir apps && cp -R old/metascrub-gui.app apps/
+          before=$(shasum -a 256 < apps/metascrub-gui.app/Contents/MacOS/metascrub-gui)
           python - <<'PY'
-          import pathlib, sys, time
-          sys.path.insert(0, "src")
+          import pathlib
           from metascrub.core import updater
+          updater.__version__ = "0.0.1"
           target = updater.Install("macos-app", pathlib.Path("apps/metascrub-gui.app").resolve())
-          for attempt in range(5):
-              try:
-                  update = updater.check(target)
-                  break
-              except updater.UpdateError as exc:
-                  print(exc)
-                  time.sleep(30)
-          assert updater.apply(update, target=target) is False
+          assert updater.apply(updater.check(target), target=target) is False
           PY
-          after=$(shasum -a 256 apps/metascrub-gui.app/Contents/MacOS/metascrub-gui)
-          test "$before" != "$after"
+          test "$before" != "$(shasum -a 256 < apps/metascrub-gui.app/Contents/MacOS/metascrub-gui)"
           codesign --verify --deep apps/metascrub-gui.app
           test "$(ls -A apps)" = "metascrub-gui.app"
           QT_QPA_PLATFORM=offscreen apps/metascrub-gui.app/Contents/MacOS/metascrub-gui & pid=$!
