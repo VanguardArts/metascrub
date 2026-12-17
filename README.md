@@ -84,7 +84,9 @@ Self-contained GUI installers and standalone CLI binaries (no Python required):
 | Platform | Installer | CLI |
 |---|---|---|
 | Windows (x64) | `metascrub-setup-windows.exe` (Inno Setup) | `metascrub-cli-windows.zip` |
-| macOS (Apple Silicon / Intel) | `metascrub-gui-macos.dmg` | `metascrub-cli-macos.tar.gz` |
+| macOS (Apple Silicon) | `metascrub-gui-macos.dmg` | `metascrub-cli-macos.tar.gz` |
+
+Intel Macs: install from source with pip (above).
 
 Built by the same CI `release.yml` that produces the Linux `.deb`/`.rpm` on
 every `v*` tag.
