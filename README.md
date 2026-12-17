@@ -89,7 +89,7 @@ Self-contained GUI installers and standalone CLI binaries (no Python required):
 Intel Macs: install from source with pip (above).
 
 Built by the same CI `release.yml` that produces the Linux `.deb`/`.rpm` on
-every `v*` tag.
+every `v*` tag. See [docs/RELEASING.md](docs/RELEASING.md) for signing and publishing.
 
 Build the Linux packages locally with `make deb`, `make rpm`, `make flatpak`,
 `make appimage`, or `make icons` (see `Makefile`).
@@ -115,8 +115,12 @@ metascrub update --mode off # or: automatic, manual
 
 A check asks GitHub for the latest release. GitHub sees your IP address, as with
 any download; no file data, version number or identifier is sent. Scanning and
-cleaning never use the network. A download is installed only if its SHA-256
-matches the one GitHub lists for that release.
+cleaning never use the network.
+
+Updates are signed. The signing key is kept off GitHub, so even someone who took
+over the GitHub account could not get a fake update past the app: it refuses any
+release without a valid signature and any file that does not match the signed
+list. (0.3.0 only compared the download with GitHub's own SHA-256.)
 
 The Windows installer, macOS app, `.deb`, `.rpm` and standalone command-line
 downloads update themselves. pip, Arch, Nix, Flatpak and `install.sh` installs

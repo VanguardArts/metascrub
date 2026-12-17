@@ -48,6 +48,10 @@ jobs:
           if ./dist/metascrub-cli verify smoke.jpg; then exit 1; fi
           ./dist/metascrub-cli clean --apply smoke.jpg
           ./dist/metascrub-cli verify smoke.jpg
+          # The bundled app must find this system's TLS certificates.
+          ./dist/metascrub-cli update --check > update.log 2>&1 || true
+          cat update.log
+          if grep -qiE 'certificate|could not reach' update.log; then exit 1; fi
 
       - name: Build GUI app
         run: |
@@ -152,4 +156,5 @@ jobs:
             metascrub-cli-linux.tar.gz
             build/rpm/RPMS/noarch/metascrub-*.rpm
           fail_on_unmatched_files: true
+          draft: true      # scripts/sign_release.py signs and publishes it
           generate_release_notes: true

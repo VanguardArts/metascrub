@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Security
+- Updates must now be signed with a key that is kept off GitHub. A release that is
+  unsigned, altered, or signed for another version is refused.
+
 ## 0.3.0 - 2026-12-17
 
 ### Added

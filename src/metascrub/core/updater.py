@@ -2,10 +2,14 @@
 
 Nothing here runs unless the user asks for it or chose automatic checks. A check
 is one anonymous request to GitHub's API; no version, id or file data is sent.
-A download is installed only if it matches the SHA-256 GitHub lists for it.
+Each release carries a list of its files and their SHA-256, signed with a key that
+is kept off GitHub. Nothing is installed unless that signature and the file match,
+so even a hijacked GitHub account cannot ship an update. See docs/RELEASING.md.
 """
 from __future__ import annotations
 
+import base64
+import binascii
 import hashlib
 import json
 import os
@@ -25,12 +29,15 @@ from pathlib import Path
 from typing import Callable, List, Optional, Tuple
 
 from .. import __version__
-from . import settings
+from . import ed25519, settings
 
 REPO = "VanguardArts/metascrub"
 API_URL = f"https://api.github.com/repos/{REPO}/releases/latest"
 PAGE_URL = f"https://github.com/{REPO}/releases/latest"
 DOWNLOAD_PREFIX = f"https://github.com/{REPO}/releases/download/"
+MANIFEST = "metascrub-update.json"           # its signature is MANIFEST + ".sig"
+# To change keys, first ship a release that lists both the old and the new one.
+PUBLIC_KEYS = ("1c4a371a13195d7ca388479eea20d463a59853f22eba8b4c46295d4339b46c9e",)
 MAX_BYTES = 500 * 1024 * 1024
 CHECK_EVERY = 24 * 3600
 
@@ -55,6 +62,10 @@ _HOWTO = {
 
 class UpdateError(Exception):
     """Something the user should be told, in plain words."""
+
+
+class _Missing(UpdateError):
+    pass
 
 
 @dataclass(frozen=True)
@@ -161,7 +172,8 @@ def _open(url: str):
         if exc.code in (403, 429):
             raise UpdateError("GitHub is limiting requests from your network. "
                               "Try again in an hour.") from None
-        raise UpdateError(f"GitHub answered with error {exc.code}.") from None
+        raise (_Missing if exc.code == 404 else UpdateError)(
+            f"GitHub answered with error {exc.code}.") from None
     except OSError as exc:
         raise UpdateError(f"Could not reach GitHub: {getattr(exc, 'reason', exc)}") from None
 
@@ -171,6 +183,29 @@ def _version(text) -> Tuple[int, ...]:
     if not match:
         raise UpdateError(f"Unexpected version number: {text!r}")
     return tuple(map(int, match.groups()))
+
+
+def _signed_files(version: str) -> dict:
+    """The release's file list, but only if it is signed and for this version."""
+    base = f"{DOWNLOAD_PREFIX}v{version}/{MANIFEST}"
+    unsigned = UpdateError(f"Version {version} is out, but it is not signed by Vanguard Arts, "
+                           "so it was refused. Do not install it.")
+    try:
+        with _open(base) as response:
+            manifest = response.read(1024 * 1024)
+        with _open(base + ".sig") as response:
+            signature = base64.b64decode(response.read(1024).strip(), validate=True)
+    except _Missing:
+        raise UpdateError(f"Version {version} is out, but its signature is missing, "
+                          "so it cannot be installed from here.") from None
+    except binascii.Error:
+        raise unsigned from None
+    if not any(ed25519.verify(bytes.fromhex(key), manifest, signature) for key in PUBLIC_KEYS):
+        raise unsigned
+    data = json.loads(manifest)
+    if data["app"] != "metascrub" or data["version"] != version:     # an old list, replayed
+        raise unsigned
+    return data["files"]
 
 
 def check(install: Optional[Install] = None) -> Optional[Update]:
@@ -183,8 +218,7 @@ def check(install: Optional[Install] = None) -> Optional[Update]:
     try:
         with _open(API_URL) as response:
             data = json.loads(response.read(4 * 1024 * 1024))
-        tag, assets = data["tag_name"], data["assets"]
-        newest = _version(tag)
+        newest = _version(data["tag_name"])
         try:
             settings.save(last_update_check=int(time.time()))
         except OSError:
@@ -195,18 +229,14 @@ def check(install: Optional[Install] = None) -> Optional[Update]:
         page = f"https://github.com/{REPO}/releases/tag/v{version}"
         if install.kind not in _ASSETS:
             return Update(version, page)
-        for asset in assets:
-            if not re.fullmatch(_ASSETS[install.kind], asset["name"]):
-                continue
-            digest = re.fullmatch(r"sha256:([0-9a-f]{64})", asset.get("digest") or "")
-            url = asset["browser_download_url"]
-            if not digest or not url.startswith(DOWNLOAD_PREFIX):
-                break
-            return Update(version, page, asset["name"], url, digest.group(1), int(asset["size"]))
+        for name, entry in _signed_files(version).items():
+            if re.fullmatch(_ASSETS[install.kind], name):
+                return Update(version, page, name, f"{DOWNLOAD_PREFIX}v{version}/{name}",
+                              entry["sha256"], int(entry["size"]))
     except (KeyError, TypeError, ValueError, AttributeError, OSError) as exc:
         raise UpdateError(f"GitHub sent an answer that could not be read: {exc}") from None
     raise UpdateError(f"Version {version} is out, but its download for this system "
-                      "is missing or cannot be verified. Try again later.")
+                      "is missing. Try again later.")
 
 
 def download(update: Update, folder: Path, progress: Callable[[int, int], None] = None,
