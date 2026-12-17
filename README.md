@@ -3,7 +3,7 @@
 Find and remove the identifying metadata hidden in your photos, videos, audio
 and documents: GPS positions, device serial numbers, author names, edit history,
 download URLs, account ids, embedded previews. Everything runs locally; nothing
-is uploaded.
+is uploaded. The only network use is the optional [update check](#updates).
 
 - **Verified, not assumed.** Each file is cleaned as a private copy, re-scanned,
   and only then swapped in. If anything is left, or the file is damaged, the
@@ -84,13 +84,44 @@ Self-contained GUI installers and standalone CLI binaries (no Python required):
 | Platform | Installer | CLI |
 |---|---|---|
 | Windows (x64) | `metascrub-setup-windows.exe` (Inno Setup) | `metascrub-cli-windows.zip` |
-| macOS (Apple Silicon / Intel) | `metascrub-gui-macos.dmg` | `metascrub-cli-macos.tar.gz` |
+| macOS (Apple Silicon) | `metascrub-gui-macos.dmg` | `metascrub-cli-macos.tar.gz` |
+
+Intel Macs: install from source with pip (above).
 
 Built by the same CI `release.yml` that produces the Linux `.deb`/`.rpm` on
 every `v*` tag.
 
 Build the Linux packages locally with `make deb`, `make rpm`, `make flatpak`,
 `make appimage`, or `make icons` (see `Makefile`).
+
+## Updates
+
+> New after 0.2.0. Version 0.2.0 and older cannot update themselves: install the
+> next release by hand once.
+
+In the GUI, use **Help > Check for updates**. In a terminal:
+
+```bash
+metascrub update            # check, then ask before installing
+metascrub update --check    # only check; exit code 1 means an update is available
+metascrub update --mode off # or: automatic, manual
+```
+
+| Mode | What happens |
+|---|---|
+| Automatic | the GUI checks when it starts, at most once a day, and asks before installing |
+| Manual (default) | nothing is checked until you ask |
+| Off | no checks at all, and `metascrub update` is disabled |
+
+A check asks GitHub for the latest release. GitHub sees your IP address, as with
+any download; no file data, version number or identifier is sent. Scanning and
+cleaning never use the network. A download is installed only if its SHA-256
+matches the one GitHub lists for that release.
+
+The Windows installer, macOS app, `.deb`, `.rpm` and standalone command-line
+downloads update themselves. pip, Arch, Nix, Flatpak and `install.sh` installs
+are told about new versions, or pointed to their own update method. `.deb` and
+`.rpm` updates ask for your administrator password.
 
 ## Uninstall
 
@@ -105,6 +136,10 @@ Build the Linux packages locally with `make deb`, `make rpm`, `make flatpak`,
 | Flatpak | `flatpak uninstall com.vanguardarts.Metascrub` |
 | AppImage | delete the `.AppImage` file |
 | Portable (`./install.sh`) | `./uninstall.sh` |
+
+Your update setting is in a small `metascrub/settings.json` under `~/.config`
+(Linux), `~/Library/Application Support` (macOS) or `%APPDATA%` (Windows). It
+holds nothing else and can be deleted.
 
 
 ## CLI

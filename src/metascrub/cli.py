@@ -1,4 +1,4 @@
-"""Command-line interface: scan / clean / verify / watch."""
+"""Command-line interface: scan / clean / verify / watch / update."""
 from __future__ import annotations
 
 import argparse
@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import List, Optional
 
 from . import __version__
-from .core import report, service
+from .core import report, service, updater
 from .core.watch import FolderWatcher
 from .engines.audio import CREDIT_FIELDS, AudioOptions, Credits
 
@@ -92,7 +92,52 @@ def _build_parser():
     _add_common(wp, multi=False)
     _add_clean(wp)
     wp.add_argument("--interval", type=float, default=2.0, help="Seconds between polls (default 2).")
+
+    up = sub.add_parser("update", help="Check for a new version and install it.")
+    up.add_argument("--check", action="store_true",
+                    help="Only check; exit 1 if a new version is available.")
+    up.add_argument("-y", "--yes", action="store_true", help="Install without asking.")
+    up.add_argument("--mode", choices=updater.MODES,
+                    help="Set when the GUI checks for updates, and exit. "
+                         "'off' also disables this command.")
     return ap
+
+
+def _update(args) -> int:
+    try:
+        if args.mode:
+            updater.set_mode(args.mode)
+            print(f"Update checks: {args.mode}")
+            return EXIT_OK
+        install = updater.detect()
+        update = updater.check(install)
+        if update is None:
+            print(f"metascrub {__version__} is the newest version.")
+            return EXIT_OK
+        print(f"metascrub {update.version} is available (you have {__version__}).\n{update.page}")
+        if not update.name:
+            print(updater.howto(install))
+            return EXIT_UNCLEAN if args.check else EXIT_OK
+        if args.check:
+            return EXIT_UNCLEAN
+        if not args.yes:
+            if not sys.stdin.isatty():
+                print("Run again with --yes to install it.")
+                return EXIT_OK
+            if input("Install it now? [y/N] ").strip().lower() not in ("y", "yes"):
+                return EXIT_OK
+        print(f"Downloading {update.name} ({update.size / 1e6:.1f} MB)...", flush=True)
+        if updater.apply(update, target=install):
+            print("The installer is running and will finish the update.")
+        else:
+            print(f"Updated to metascrub {update.version}.")
+        return EXIT_OK
+    except (updater.UpdateError, OSError) as exc:
+        print(f"metascrub: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+    except (KeyboardInterrupt, EOFError):
+        print("\nCancelled.")
+        return EXIT_ERROR
 
 
 def _print_file(r):
@@ -145,6 +190,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     for stream in (sys.stdout, sys.stderr):      # metadata can hold any character
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(errors="replace")
+    if args.command == "update":
+        return _update(args)
     opts = _audio_opts(args)
     output = getattr(args, "output", None)
     if output and args.backup:
