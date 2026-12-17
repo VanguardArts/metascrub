@@ -40,7 +40,15 @@ jobs:
           pip install ".[gui]" pyinstaller
           pyinstaller --onefile --name metascrub-cli packaging/cli_main.py
           echo "NEW=$(gh release view -R VanguardArts/metascrub --json tagName --jq '.tagName[1:]')" >> "$GITHUB_ENV"
+      - name: Is GitHub limiting this runner's shared address?
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' https://api.github.com/repos/VanguardArts/metascrub/releases/latest)
+          if [ "$code" = 403 ] || [ "$code" = 429 ]; then
+            echo "LIMITED=1" >> "$GITHUB_ENV"
+            echo "::warning::Update NOT tested on ${{ matrix.os }}: GitHub is rate-limiting this runner. Re-run the job."
+          fi
       - name: Command-line program updates itself
+        if: env.LIMITED != '1'
         run: |
           mkdir cli && cp dist/metascrub-cli* cli/
           test "$(cli/metascrub-cli --version | tr -d '\r')" = "metascrub 0.0.1"
@@ -48,7 +56,7 @@ jobs:
           test "$(cli/metascrub-cli --version | tr -d '\r')" = "metascrub $NEW"
           ls -la cli
       - name: Windows installation updates itself
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && env.LIMITED != '1'
         shell: pwsh
         run: |
           pyinstaller --onefile --windowed --name metascrub-gui packaging/gui_main.py
@@ -66,7 +74,7 @@ jobs:
           }
           throw "still $now"
       - name: macOS app updates itself
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' && env.LIMITED != '1'
         run: |
           pyinstaller --onefile --windowed --name metascrub-gui packaging/gui_main.py
           mkdir -p apps && cp -R dist/metascrub-gui.app apps/
