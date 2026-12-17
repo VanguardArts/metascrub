@@ -1,12 +1,16 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 - 2026-12-17
 
 ### Added
 - Updates from inside the app: Help > Check for updates, or `metascrub update`.
   Choose Automatic, Manual (default) or Off. Downloads are checked against the
   SHA-256 that GitHub lists before anything is installed. Versions up to 0.2.0
   have no updater and need one last manual update.
+
+### Fixed
+- The `.rpm` can be installed on openSUSE (Tumbleweed and Leap 16).
+- The README no longer promises Intel Mac downloads; they are Apple Silicon only.
 
 ## 0.2.0 - 2026-12-16
 

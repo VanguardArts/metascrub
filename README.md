@@ -68,9 +68,9 @@ Native (noarch) packages for every major distro family:
 
 | Distro family | Format | Install |
 |---|---|---|
-| Debian 13+ / Ubuntu 26.04+ | `.deb` | `sudo apt install ./metascrub_0.2.0_all.deb` |
-| Fedora / RHEL / Rocky / Alma | `.rpm` | `sudo dnf install metascrub-0.2.0-1.noarch.rpm` |
-| openSUSE Leap / Tumbleweed | `.rpm` | `sudo zypper install metascrub-0.2.0-1.noarch.rpm` |
+| Debian 13+ / Ubuntu 26.04+ | `.deb` | `sudo apt install ./metascrub_0.3.0_all.deb` |
+| Fedora / RHEL / Rocky / Alma | `.rpm` | `sudo dnf install metascrub-0.3.0-1.noarch.rpm` |
+| openSUSE Leap 16 / Tumbleweed | `.rpm` | `sudo zypper install metascrub-0.3.0-1.noarch.rpm` |
 | Arch / Manjaro | `PKGBUILD` | build with `makepkg`, then `sudo pacman -U metascrub-*.pkg.tar.zst` |
 | NixOS / Nix | flake | `nix profile install github:VanguardArts/metascrub` |
 | Any distro | Flatpak | build with `make flatpak` (not attached to releases) |
@@ -96,8 +96,8 @@ Build the Linux packages locally with `make deb`, `make rpm`, `make flatpak`,
 
 ## Updates
 
-> New after 0.2.0. Version 0.2.0 and older cannot update themselves: install the
-> next release by hand once.
+> Version 0.2.0 and older cannot update themselves: install 0.3.0 or newer by hand
+> once.
 
 In the GUI, use **Help > Check for updates**. In a terminal:
 

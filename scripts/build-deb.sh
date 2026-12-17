@@ -7,7 +7,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="0.2.0"
+VERSION="0.3.0"
 PKG="metascrub"
 STAGE="$ROOT/build/deb/${PKG}_${VERSION}_all"
 DEBIAN="$STAGE/DEBIAN"

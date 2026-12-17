@@ -1,5 +1,5 @@
 ; Inno Setup script: Metascrub Windows installer (GUI + CLI).
-; Build:  iscc /DAppVersion=0.2.0 packaging\metascrub.iss
+; Build:  iscc /DAppVersion=0.3.0 packaging\metascrub.iss
 #ifndef AppVersion
   #define AppVersion "0.0.0-dev"
 #endif
