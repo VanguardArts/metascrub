@@ -1,5 +1,5 @@
 Name:           metascrub
-Version:        0.3.0
+Version:        0.4.0
 Release:        1%{?dist}
 Summary:        Inspect and strip metadata from images, audio and documents
 License:        MIT
@@ -69,6 +69,9 @@ done
 %{_datadir}/icons/hicolor/512x512/apps/metascrub.png
 
 %changelog
+* Thu Dec 31 2026 Vanguard Arts SRL <https://vanguardarts.vip/> - 0.4.0-1
+- Updates must be signed with a key kept off GitHub.
+
 * Thu Dec 17 2026 Vanguard Arts SRL <https://vanguardarts.vip/> - 0.3.0-1
 - Add in-app updates (Automatic, Manual or Off).
 
