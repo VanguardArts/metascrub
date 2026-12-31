@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 - 2026-12-31
 
 ### Security
 - Updates must now be signed with a key that is kept off GitHub. A release that is
