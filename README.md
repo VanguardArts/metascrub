@@ -21,8 +21,12 @@ video engines.
 ## Screenshots
 
 <p align="center">
-  <img src="docs/screenshot-inspect.png" alt="Metascrub Inspect view" width="49%">
-  <img src="docs/screenshot-compare.png" alt="Metascrub Compare view" width="49%">
+  <img src="docs/screenshots/results-light.png" alt="Files with hidden information, and the details of one photo: location, author and camera" width="49%">
+  <img src="docs/screenshots/results-dark.png" alt="The same screen in the dark theme" width="49%">
+</p>
+<p align="center">
+  <img src="docs/screenshots/cleaned.png" alt="The same files after cleaning, each marked Cleaned" width="49%">
+  <img src="docs/screenshots/watch.png" alt="Watching a folder and cleaning new files as they arrive" width="49%">
 </p>
 
 ## What it removes
@@ -45,6 +49,9 @@ video engines.
   in Office files, digital signatures (cleaning invalidates them), subtitle
   tracks (some drones store GPS there), HTML comments.
 - **Refused with an error**: encrypted files, legacy `.doc/.xls/.ppt`, RF64 WAV.
+- **Download addresses** that the system stores next to a file are removed on Linux,
+  Windows and macOS. Windows' "came from the internet" mark itself is kept, so
+  Windows and Office still warn about risky files.
 - **Not supported**: camera RAW, MKV/WebM, AIFF, WMA, JPEG XL. Unsupported files
   are always listed as *not checked*, never silently skipped.
 - Encoder settings written inside an audio/video bitstream (LAME, x264) stay.
@@ -68,9 +75,9 @@ Native (noarch) packages for every major distro family:
 
 | Distro family | Format | Install |
 |---|---|---|
-| Debian 13+ / Ubuntu 26.04+ | `.deb` | `sudo apt install ./metascrub_0.4.0_all.deb` |
-| Fedora / RHEL / Rocky / Alma | `.rpm` | `sudo dnf install metascrub-0.4.0-1.noarch.rpm` |
-| openSUSE Leap 16 / Tumbleweed | `.rpm` | `sudo zypper install metascrub-0.4.0-1.noarch.rpm` |
+| Debian 13+ / Ubuntu 26.04+ | `.deb` | `sudo apt install ./metascrub_0.5.0_all.deb` |
+| Fedora / RHEL / Rocky / Alma | `.rpm` | `sudo dnf install metascrub-0.5.0-1.noarch.rpm` |
+| openSUSE Leap 16 / Tumbleweed | `.rpm` | `sudo zypper install metascrub-0.5.0-1.noarch.rpm` |
 | Arch / Manjaro | `PKGBUILD` | build with `makepkg`, then `sudo pacman -U metascrub-*.pkg.tar.zst` |
 | NixOS / Nix | flake | `nix profile install github:VanguardArts/metascrub` |
 | Any distro | Flatpak | build with `make flatpak` (not attached to releases) |
@@ -99,7 +106,7 @@ Build the Linux packages locally with `make deb`, `make rpm`, `make flatpak`,
 > Version 0.2.0 and older cannot update themselves: install 0.3.0 or newer by hand
 > once.
 
-In the GUI, use **Help > Check for updates**. In a terminal:
+In the GUI, use **Menu > Check for updates**; the mode is in **Settings**. In a terminal:
 
 ```bash
 metascrub update            # check, then ask before installing
@@ -141,10 +148,10 @@ are told about new versions, or pointed to their own update method. `.deb` and
 | AppImage | delete the `.AppImage` file |
 | Portable (`./install.sh`) | `./uninstall.sh` |
 
-Your update setting is in a small `metascrub/settings.json` under `~/.config`
-(Linux), `~/Library/Application Support` (macOS) or `%APPDATA%` (Windows). It
-holds nothing else and can be deleted.
-
+Your settings (theme, update checks, window size, and where cleaned files go) are
+in a small `metascrub/settings.json` under `~/.config` (Linux), `~/Library/Application
+Support` (macOS) or `%APPDATA%` (Windows). No list of your files is kept. It can be
+deleted.
 
 ## CLI
 
@@ -188,10 +195,26 @@ animations are always stripped losslessly.
 metascrub-gui [files or folders…]
 ```
 
-- **Inspect**: drop files or folders, see every finding, export a report.
-- **Clean (batch)**: preview, then write in place, with backups, or to a folder.
-- **Compare**: real before/after of one file, without changing it.
-- **Watch**: monitor a folder and optionally clean new files.
+- **Clean files**: drop files or folders to see what they give away, in plain
+  words. Select a file for its details, then press **Clean**. Nothing is written
+  before that.
+- **Where results go**: in place with `.bak` copies (default), in place without
+  them, or to a folder. The choice is remembered.
+- **Options**: re-encode pictures (levels 1-3 above), set audio credits, keep
+  cover art.
+- **Watch a folder**: check new files as they arrive, and clean them if you want.
+- **Export report**: HTML, CSV or JSON.
+- **Settings**: light, dark or system theme, and update checks.
+
+| Shortcut | Action |
+|---|---|
+| Ctrl+O / Ctrl+Shift+O | Add files / a folder |
+| Ctrl+Enter | Clean |
+| Delete | Remove the selected files from the list |
+| Ctrl+, | Settings |
+| Ctrl+Q | Quit |
+
+On a Mac, use Cmd instead of Ctrl.
 
 ## Development
 
@@ -202,20 +225,6 @@ QT_QPA_PLATFORM=offscreen pytest      # ffmpeg enables the media tests
 
 Each engine exposes one `process(path, write)` function that both detects and
 removes. `core/service.py` owns copying, re-verification and atomic replacement.
-
-## Monetization
-
-Free basic version, €9–19 Pro tier.
-
-| Free | Pro (€9–19) |
-|---|---|
-| Inspect EXIF / ID3 / PDF / document | Everything in Free |
-| Detect hidden metadata & thumbnails | Transform ladder levels 2–3 |
-| Metadata strip (levels 0–1) | Batch processing & folder monitoring |
-| Audio / document clean | Before/after comparison & report export |
-| | Custom credits & detector plugins |
-
-Upgrade at **https://vanguardarts.vip/**.
 
 ## Responsible use
 

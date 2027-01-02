@@ -1,5 +1,5 @@
 Name:           metascrub
-Version:        0.4.0
+Version:        0.5.0
 Release:        1%{?dist}
 Summary:        Inspect and strip metadata from images, audio and documents
 License:        MIT
@@ -19,8 +19,6 @@ identifying metadata — EXIF, ID3, C2PA provenance, and PDF/document properties
 — from images, audio and document files. Detect hidden metadata and embedded
 thumbnails, compare files before/after sanitization, and batch process or
 monitor entire folders.
-
-Free basic version with an optional Pro tier (€9-19) via vanguardarts.vip.
 
 %prep
 %autosetup
@@ -69,7 +67,7 @@ done
 %{_datadir}/icons/hicolor/512x512/apps/metascrub.png
 
 %changelog
-* Thu Dec 31 2026 Vanguard Arts SRL <https://vanguardarts.vip/> - 0.4.0-1
+* Thu Dec 31 2026 Vanguard Arts SRL <https://vanguardarts.vip/> - 0.5.0-1
 - Updates must be signed with a key kept off GitHub.
 
 * Thu Dec 17 2026 Vanguard Arts SRL <https://vanguardarts.vip/> - 0.3.0-1

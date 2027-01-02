@@ -1,12 +1,14 @@
 import json
 import os
+import plistlib
+import subprocess
 import sys
 
 import pytest
 from helpers import jpeg_bytes, leaks
 
 from metascrub import cli
-from metascrub.core import report, service
+from metascrub.core import origin, report, service
 from metascrub.core.watch import FolderWatcher
 from metascrub.engines import image
 
@@ -99,6 +101,40 @@ def test_download_origin_xattr(photo):
     assert service.verify(photo).findings
     assert service.sanitize(photo).sanitized
     assert service.verify(photo).findings == []
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="macOS only")
+def test_download_origin_macos(photo):
+    service.sanitize(photo)
+    raw = plistlib.dumps(["https://example.com/SECRET"], fmt=plistlib.FMT_BINARY)
+    subprocess.run(["xattr", "-wx", "com.apple.metadata:kMDItemWhereFroms", raw.hex(), photo],
+                   check=True)
+    assert [f.value for f in service.verify(photo).findings] == ["https://example.com/SECRET"]
+    assert service.sanitize(photo).sanitized
+    assert service.verify(photo).findings == []
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows only")
+def test_download_origin_windows(photo):
+    service.sanitize(photo)
+    stream = f"{photo}:Zone.Identifier"
+    with open(stream, "w") as fh:
+        fh.write("[ZoneTransfer]\nZoneId=3\nReferrerUrl=https://example.com/SECRET\n"
+                 "HostUrl=https://example.com/SECRET.jpg\n")
+    assert len(service.verify(photo).findings) == 2
+    assert service.sanitize(photo).sanitized
+    assert service.verify(photo).findings == []
+    text = open(stream).read()                  # Windows still warns about the file
+    assert "ZoneId=3" in text and "SECRET" not in text
+
+
+def test_download_origin_parsing():
+    raw = plistlib.dumps(["https://a.example/x", ""], fmt=plistlib.FMT_BINARY)
+    assert origin._where_froms(raw) == [("file:WhereFroms", "https://a.example/x")]
+    assert origin._where_froms(b"junk") == [("file:WhereFroms", "4 bytes")]
+    assert origin._zone_urls("[ZoneTransfer]\r\nZoneId=3\r\n") == []
+    assert origin._zone_urls("HostUrl=https://a.example/?x=1\r\n") == [
+        ("file:HostUrl", "https://a.example/?x=1")]
 
 
 def test_engine_that_misses_something_is_never_committed(photo, monkeypatch):

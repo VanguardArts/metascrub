@@ -156,6 +156,7 @@ def test_video(tmp_path, ext, flags):
     clean(p)
     assert media_hash(p) == before
     assert p.stat().st_size == size and b"+44.4250" not in p.read_bytes() and b"loci" not in p.read_bytes()
+    assert b"FFMP" not in p.read_bytes()
 
 
 @needs_ffmpeg
