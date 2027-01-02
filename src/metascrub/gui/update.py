@@ -1,16 +1,13 @@
-"""Help menu entries for updates, and the dialogs behind them."""
+"""Menu entries for updates, and the dialogs behind them."""
 from __future__ import annotations
 
 from PySide6.QtCore import QObject, QTimer, QUrl
-from PySide6.QtGui import QActionGroup, QDesktopServices
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QMessageBox, QProgressDialog
 
 from .. import __version__
 from ..core import updater
 from .workers import Job
-
-_MODES = ((updater.AUTOMATIC, "Automatic (check once a day, ask before installing)"),
-          (updater.MANUAL, "Manual (only when I ask)"), (updater.OFF, "Off"))
 
 
 class UpdateController(QObject):
@@ -21,19 +18,10 @@ class UpdateController(QObject):
         self.window = window
         self.job = None
         self.dialog = None
-        menu = window.menuBar().addMenu("&Help")
+        menu = window.menu
         self.check_action = menu.addAction("Check for updates…", lambda: self.check())
-        modes = menu.addMenu("Update checks")
-        group = QActionGroup(self)
-        self.mode_actions = {}
-        for mode, label in _MODES:
-            action = modes.addAction(label)
-            action.setCheckable(True)
-            action.triggered.connect(lambda _=False, m=mode: self.set_mode(m))
-            group.addAction(action)
-            self.mode_actions[mode] = action
-        menu.addSeparator()
         menu.addAction("About Metascrub", self._about)
+        menu.addAction(window.quit_action)
         self._show_mode()
 
     def start(self):
@@ -50,7 +38,6 @@ class UpdateController(QObject):
 
     def _show_mode(self):
         mode = updater.get_mode()
-        self.mode_actions[mode].setChecked(True)
         self.check_action.setEnabled(mode != updater.OFF and self.job is None)
 
     def _about(self):
@@ -84,7 +71,7 @@ class UpdateController(QObject):
 
         def failed(text):
             if quiet:
-                self.window.statusBar().showMessage(f"Update check failed: {text}", 10000)
+                self.window.notify(f"Update check failed: {text}")
             else:
                 QMessageBox.warning(self.window, "Update check failed", text)
 

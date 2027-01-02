@@ -18,14 +18,13 @@ from pathlib import Path
 from typing import Callable, Dict, Iterable, List, Optional, Tuple
 
 from ..engines import _finding, audio, document, image, isobmff
+from . import origin
 from .dispatch import category_for, is_supported
 from .model import CompareResult, FileReport, Finding
 
 ProgressCb = Optional[Callable[[int, int, FileReport], None]]
 
 TMP_PREFIX = ".metascrub-"
-# Download provenance that desktops attach to the file itself.
-_XATTRS = ("user.xdg.origin.url", "user.xdg.referrer.url")
 
 
 def _new_report(path: Path) -> FileReport:
@@ -46,16 +45,9 @@ def _process(path: Path, write: bool, audio_opts=None, level: int = 0, seed: int
     raise ValueError(f"unsupported file type: {path.suffix or '(none)'}")
 
 
-def _xattr_findings(path: Path) -> List[Finding]:
-    out = []
-    if hasattr(os, "getxattr"):
-        for name in _XATTRS:
-            try:
-                value = os.getxattr(path, name).decode("utf-8", "replace")
-            except OSError:
-                continue
-            out.append(_finding(f"file:{name[5:]}", value[:200], "strip", "personal", "warning"))
-    return out
+def _origin_findings(path: Path) -> List[Finding]:
+    return [_finding(key, value[:200], "strip", "personal", "warning")
+            for key, value in origin.read(path)]
 
 
 def _explain(exc: Exception) -> str:
@@ -70,7 +62,7 @@ def inspect(path: str | Path, audio_opts=None) -> FileReport:
     try:
         rep.bytes_in = path.stat().st_size
         rep.findings = [f for f in _process(path, False, audio_opts) if f.action != "set"]
-        rep.findings += _xattr_findings(path)
+        rep.findings += _origin_findings(path)
     except Exception as exc:          # one bad file must never sink a batch
         rep.error = _explain(exc)
     return rep
@@ -108,7 +100,7 @@ def sanitize(path: str | Path, level: int = 0, dry_run: bool = False, audio_opts
             if dest.exists() and not overwrite:
                 raise ValueError(f"output already exists: {dest}")
         found = _process(src, False, audio_opts)
-        rep.findings = found + _xattr_findings(src)
+        rep.findings = found + _origin_findings(src)
         if level and rep.category == "image":
             rep.findings.append(_finding("image:level", f"re-encode at level {level}", "set", "image"))
         if dry_run:
@@ -146,6 +138,7 @@ def sanitize(path: str | Path, level: int = 0, dry_run: bool = False, audio_opts
                 pass
         with open(tmp, "rb+") as fh:
             os.fsync(fh.fileno())
+        origin.keep_warning(src, tmp)
         if backup and not output:
             keep = _backup_path(src)
             shutil.copy2(src, keep)

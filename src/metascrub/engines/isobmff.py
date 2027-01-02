@@ -208,6 +208,12 @@ class _Scrubber:
                          "tag", "info")
                 self.zero(start, hdlr.end)
         stsd = self.child(trak, b"mdia", b"minf", b"stbl", b"stsd")
+        for entry in self.kids(stsd, 8) if stsd and kind in (b"vide", b"soun") else ():
+            pos = entry.start + 20              # which program wrote it, e.g. "FFMP", "appl"
+            if pos + 4 <= entry.end and any(self.buf[pos: pos + 4]):
+                self.add("MP4:encoder-vendor", bytes(self.buf[pos: pos + 4]).decode("latin-1"),
+                         "provenance", "info")
+                self.zero(pos, pos + 4)
         if stsd and kind == b"vide":
             for entry in self.kids(stsd, 8):
                 pos = entry.start + 50

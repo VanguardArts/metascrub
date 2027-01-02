@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.5.0 - 2027-01-02
+
+### Changed
+- New interface. One screen replaces Inspect, Clean and Compare: drop files, see
+  what they give away, press Clean. Findings have plain names and are grouped
+  (location, people, device, dates...); technical names are one click away.
+- Light and dark themes that follow the system, thumbnails, and a redesigned
+  Watch page.
+- Everything is free: the Pro tier is gone. Folder watching and image levels 2-3
+  now work in the app, as they already did on the command line.
+
+### Added
+- Settings for the theme and update checks. The window size and where cleaned
+  files go are remembered.
+- Keyboard shortcuts and names for screen readers.
+- Download addresses are found and removed on Windows and macOS too, not only on
+  Linux. Windows keeps its "came from the internet" warning for cleaned files.
+- Linux: "Open with" offers Metascrub for every supported type.
+
+### Fixed
+- MP4 and MOV files kept a code naming the program that wrote them.
+
 ## 0.4.0 - 2026-12-31
 
 ### Security

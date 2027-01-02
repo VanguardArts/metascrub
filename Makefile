@@ -1,4 +1,4 @@
-VERSION := 0.4.0
+VERSION := 0.5.0
 
 .PHONY: install uninstall icons deb rpm flatpak appimage cli-gui clean
 

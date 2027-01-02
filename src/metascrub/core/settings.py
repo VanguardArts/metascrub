@@ -1,4 +1,4 @@
-"""Small per-user settings file (currently only the update preferences)."""
+"""Small per-user settings file (updates, theme, output choice, window size)."""
 from __future__ import annotations
 
 import json
